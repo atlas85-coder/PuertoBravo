@@ -205,6 +205,7 @@ def ejecutar(main, raiz):
 
 
 def principal():
+    print("PUERTOBRAVO_ETAPA=entrada_android", file=sys.stderr, flush=True)
     raiz = Path(__file__).resolve().parent
     os.chdir(raiz)
     os.environ.setdefault("PUERTOBRAVO_IDIOMA", "es")
