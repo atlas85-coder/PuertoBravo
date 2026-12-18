@@ -21,7 +21,7 @@ from pythonforandroid.toolchain import current_directory
 
 
 def _parchar_setup(texto):
-    """Adapta el parche AVX2 de pygame-ce a setuptools sin ccompiler.spawn."""
+    """Adapta setup.py a setuptools moderno y al destino Android ARM64."""
     import_original = "import distutils.ccompiler\n"
     llamada_original = "distutils.ccompiler.spawn(cmd, dry_run=self.dry_run, **kwargs)"
     llamada_nueva = "distutils.spawn.spawn(cmd, dry_run=self.dry_run, **kwargs)"
@@ -35,6 +35,19 @@ def _parchar_setup(texto):
         texto = texto.replace(llamada_original, llamada_nueva, 1)
     if texto.count(llamada_nueva) != 1 or "import distutils.spawn\n" not in texto:
         raise RuntimeError("No se pudo aplicar el parche distutils.spawn de pygame-ce")
+
+    # setup.py detecta la CPU del host, no la del destino. En un host x86_64
+    # añadiría -mavx2 aunque clang esté compilando para AArch64 Android.
+    deteccion_original = "        should_use_avx2 = True\n"
+    deteccion_android = "        should_use_avx2 = os.environ.get(\"PYGAME_ANDROID\") != \"TRUE\"\n"
+    if texto.count(deteccion_original) > 1 or texto.count(deteccion_android) > 1:
+        raise RuntimeError("La detección AVX2 de pygame-ce no es única")
+    if deteccion_original in texto:
+        if deteccion_android in texto:
+            raise RuntimeError("La detección AVX2 de pygame-ce es ambigua")
+        texto = texto.replace(deteccion_original, deteccion_android, 1)
+    if texto.count(deteccion_android) != 1:
+        raise RuntimeError("No se pudo desactivar AVX2 en Android")
     return texto
 
 
