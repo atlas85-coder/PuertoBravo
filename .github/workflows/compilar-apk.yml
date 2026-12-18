@@ -137,8 +137,10 @@ jobs:
               if len(texto) > limite:
                   mitad = limite // 2
                   texto = texto[:mitad] + "\n... [extracto omitido] ...\n" + texto[-mitad:]
-              for numero, inicio in enumerate(range(0, len(texto), 5000), 1):
-                  mensaje = f"[{ruta}] {etiqueta} {numero}\n{texto[inicio:inicio + 5000]}"
+              # GitHub corta los comandos de anotación alrededor de 4096 bytes;
+              # los fragmentos menores evitan perder el error entre dos anotaciones.
+              for numero, inicio in enumerate(range(0, len(texto), 4000), 1):
+                  mensaje = f"[{ruta}] {etiqueta} {numero}\n{texto[inicio:inicio + 4000]}"
                   mensaje = mensaje.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::error::{mensaje}")
 

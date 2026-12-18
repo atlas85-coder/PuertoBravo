@@ -183,9 +183,12 @@ class PygameCERecipe(CompiledComponentsPythonRecipe):
                     raise RuntimeError(
                         "Extensión compilada para otra arquitectura: {} (ELF {} {}, máquina {})".format(
                             ruta, cabecera[4], cabecera[5], maquina))
-        controlador = glob(join(destino, "_sdl2", "controller*" + suffix))
-        if len(controlador) != 1:
-            raise RuntimeError("pygame-ce no instaló pygame._sdl2.controller para Android")
+        controlador = join(destino, "_sdl2", "controller" + suffix)
+        if not os.path.isfile(controlador):
+            candidatos = glob(join(destino, "_sdl2", "controller*"))
+            raise RuntimeError(
+                "pygame-ce no instaló pygame._sdl2.controller para Android; "
+                "candidatos: {!r}".format(candidatos))
         for requerido in ("font", "mixer", "display", "event"):
             if not glob(join(destino, requerido + "*" + suffix)):
                 raise RuntimeError("Falta la extensión Android de pygame." + requerido)

@@ -133,3 +133,54 @@ def test_avx2_se_desactiva_solo_para_android(monkeypatch):
 
     monkeypatch.delenv("PYGAME_ANDROID")
     assert compilar()[-1] == "-mavx2"
+
+
+def _preparar_instalacion(modulo, tmp_path, extensiones):
+    """Crea cabeceras ELF mínimas sintéticas sólo para probar la instalación."""
+    import struct
+
+    build_dir = tmp_path / "build"
+    origen = build_dir / "android-build" / "lib.prueba" / "pygame"
+    for extension in extensiones:
+        ruta = origen / (extension + ".cpython-314-x86_64-linux-gnu.so")
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        cabecera = bytearray(20)
+        cabecera[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<H", cabecera, 18, 183)
+        ruta.write_bytes(cabecera)
+    instalacion = tmp_path / "instalacion"
+    instalacion.mkdir()
+    receta = object.__new__(modulo.PygameCERecipe)
+    receta.ctx = types.SimpleNamespace(
+        python_recipe=types.SimpleNamespace(version="3.14.2"),
+        get_python_install_dir=lambda _arch: str(instalacion),
+    )
+    arch = types.SimpleNamespace(arch="arm64-v8a")
+    return receta, arch, build_dir, instalacion
+
+
+def test_instalacion_distingue_controller_de_controller_old(monkeypatch, tmp_path):
+    modulo = _cargar_receta(monkeypatch)
+    extensiones = (
+        "_sdl2/controller", "_sdl2/controller_old",
+        "font", "mixer", "display", "event",
+    )
+    receta, arch, build_dir, instalacion = _preparar_instalacion(
+        modulo, tmp_path, extensiones,
+    )
+    receta._install_built_package(arch, str(build_dir))
+    suffix = modulo.PygameCERecipe._suffix(arch, "3.14.2")
+    for extension in extensiones:
+        assert (instalacion / "pygame" / (extension + suffix)).is_file()
+    assert not list(instalacion.rglob("*x86_64-linux-gnu.so"))
+
+
+def test_instalacion_no_sustituye_controller_por_controller_old(monkeypatch, tmp_path):
+    modulo = _cargar_receta(monkeypatch)
+    receta, arch, build_dir, _instalacion = _preparar_instalacion(
+        modulo, tmp_path,
+        ("_sdl2/controller_old", "font", "mixer", "display", "event"),
+    )
+    with pytest.raises(RuntimeError, match="candidatos.*controller_old") as error:
+        receta._install_built_package(arch, str(build_dir))
+    assert "controller_old.cpython-314-aarch64-linux-android.so" in str(error.value)
