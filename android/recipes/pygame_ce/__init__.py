@@ -20,6 +20,24 @@ from pythonforandroid.recipe import CompiledComponentsPythonRecipe, Recipe
 from pythonforandroid.toolchain import current_directory
 
 
+def _parchar_setup(texto):
+    """Adapta el parche AVX2 de pygame-ce a setuptools sin ccompiler.spawn."""
+    import_original = "import distutils.ccompiler\n"
+    llamada_original = "distutils.ccompiler.spawn(cmd, dry_run=self.dry_run, **kwargs)"
+    llamada_nueva = "distutils.spawn.spawn(cmd, dry_run=self.dry_run, **kwargs)"
+    if texto.count(llamada_original) > 1:
+        raise RuntimeError("La llamada distutils.ccompiler.spawn no es única")
+    if llamada_original in texto:
+        if texto.count(import_original) != 1:
+            raise RuntimeError("No se reconoce el import distutils.ccompiler de pygame-ce")
+        if "import distutils.spawn\n" not in texto:
+            texto = texto.replace(import_original, import_original + "import distutils.spawn\n", 1)
+        texto = texto.replace(llamada_original, llamada_nueva, 1)
+    if texto.count(llamada_nueva) != 1 or "import distutils.spawn\n" not in texto:
+        raise RuntimeError("No se pudo aplicar el parche distutils.spawn de pygame-ce")
+    return texto
+
+
 class PygameCERecipe(CompiledComponentsPythonRecipe):
     name = "pygame_ce"
     version = "2.5.8"
@@ -70,6 +88,13 @@ class PygameCERecipe(CompiledComponentsPythonRecipe):
     def prebuild_arch(self, arch):
         super().prebuild_arch(arch)
         build_dir = self.get_build_dir(arch.arch)
+        setup_py = join(build_dir, "setup.py")
+        with open(setup_py, encoding="utf-8") as archivo:
+            setup_texto = archivo.read()
+        setup_parcheado = _parchar_setup(setup_texto)
+        if setup_parcheado != setup_texto:
+            with open(setup_py, "w", encoding="utf-8", newline="\n") as archivo:
+                archivo.write(setup_parcheado)
         template = join(build_dir, "buildconfig", "Setup.SDL2.in")
         with open(template, encoding="utf-8") as archivo:
             texto = archivo.read()
