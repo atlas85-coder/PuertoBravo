@@ -99,6 +99,51 @@ jobs:
           set -o pipefail
           python android/compilar_apk.py 2>&1 | tee build/apk-build.log
 
+      - name: Extraer error de compilación como anotaciones
+        if: failure()
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          ruta = Path("build/apk-build.log")
+          if not ruta.is_file():
+              print("::error::No existe build/apk-build.log; el fallo ocurrió antes de crear el log de compilación.")
+              raise SystemExit(0)
+          lineas = ruta.read_text(encoding="utf-8", errors="replace").splitlines()
+          if not lineas:
+              print("::error::build/apk-build.log está vacío.")
+              raise SystemExit(0)
+          print(f"Diagnóstico: {len(lineas)} líneas en {ruta}; se muestran las últimas 80.")
+          for linea in lineas[-80:]:
+              print(linea[:1200])
+          patron = re.compile(
+              r"error|failed|failure|fatal|traceback|exception|no such|not found|"
+              r"unsupported|invalid|permission denied|undefined reference|cannot find|collect2",
+              re.IGNORECASE,
+          )
+          coinciden = [i for i, linea in enumerate(lineas) if patron.search(linea)]
+          if coinciden:
+              # Conservar tanto el primer indicio como el cierre del fallo.
+              indices = coinciden[:4] + coinciden[-12:]
+          else:
+              indices = list(range(max(0, len(lineas) - 16), len(lineas)))
+          vistos = set()
+          for i in indices:
+              if i in vistos:
+                  continue
+              vistos.add(i)
+              inicio = max(0, i - 1)
+              fragmento = " | ".join(
+                  f"{n + 1}: {lineas[n][:300]}"
+                  for n in range(inicio, min(len(lineas), i + 2))
+              )
+              mensaje = f"[{ruta}:{i + 1}] {fragmento}"[:900]
+              mensaje = mensaje.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error::{mensaje}")
+          PY
+
       - name: Verificar estructura, firma y contenido privado
         shell: bash
         run: |
