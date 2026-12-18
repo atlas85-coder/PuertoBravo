@@ -455,4 +455,4 @@ Siguen abiertas la prueba en teléfono, TalkBack/lectores, la cancelación nativ
 
 ## 11. Continuación local de TextToSpeech — 2026-12-17
 
-La integración TTS posterior está descrita en [`portabilidad_android_tts.md`](portabilidad_android_tts.md). Añade motor Java, proxy PyJNIus, cola por ID, foco/ciclo de vida y opciones Android, con pruebas de host; no hay compilación ni validación física. El compilador prepara ahora `lite.4`/`1002405`, identidad que sustituye a la del apartado 10 sólo cuando se compile una APK nueva. Este cambio local no convierte en válidas las APK `lite.3` ni cierra la matriz `basico_jugable`.
+La integración TTS posterior está descrita en [`portabilidad_android_tts.md`](portabilidad_android_tts.md). Añade motor Java, proxy PyJNIus, cola por ID, foco/ciclo de vida y opciones Android, con pruebas de host; en ese momento no había compilación ni validación física. El compilador prepara `lite.4`/`1002405`; el resultado posterior de Actions y su artefacto están registrados en la nota enlazada. Nada de ello convierte en válidas las APK `lite.3` ni cierra la matriz `basico_jugable`.
