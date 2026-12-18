@@ -114,6 +114,42 @@ def construir_comando_p4a(
     return comando + ["--force-build", "--allow-replace-dist"]
 
 
+def validar_dist_para_reutilizar(build: Path, configuracion: dict[str, str]) -> bool:
+    """Rechaza una dist restaurada a la que falten archivos de empaquetado."""
+    dist = build / "p4a-storage" / "dists" / configuracion["dist_name"]
+    info_path = dist / "dist_info.json"
+    if not info_path.is_file():
+        return False
+    try:
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"No se pudo leer {info_path}: {error}") from error
+    faltantes = []
+    hostpython = info.get("hostpython")
+    if not hostpython:
+        faltantes.append("dist_info.json no declara hostpython")
+    else:
+        ejecutable = Path(hostpython)
+        if not ejecutable.is_absolute():
+            ejecutable = dist / ejecutable
+        if not ejecutable.is_file():
+            faltantes.append(f"hostpython no existe: {ejecutable}")
+    for relativo in (
+        "build.py",
+        "gradlew",
+        f"_python_bundle__{ARCH}",
+        f"libs/{ARCH}",
+    ):
+        if not (dist / relativo).exists():
+            faltantes.append(f"falta {relativo}")
+    if faltantes:
+        raise RuntimeError(
+            "La dist restaurada no se puede reutilizar de forma segura: "
+            + "; ".join(faltantes)
+        )
+    return True
+
+
 def compilar(
     raiz: Path,
     p4a: str | None = None,
@@ -156,6 +192,10 @@ def compilar(
         "PYTHONUNBUFFERED": "1",
         "PUERTOBRAVO_IDIOMA": "es",
     })
+    dist_validada = (
+        validar_dist_para_reutilizar(build, configuracion)
+        if reutilizar_dist else False
+    )
     comando = construir_comando_p4a(
         ejecutable=ejecutable,
         raiz=raiz,
@@ -174,6 +214,7 @@ def compilar(
             "perfil": perfil,
             "segundos_p4a": round(time.monotonic() - inicio, 3),
             "reutilizar_dist_solicitada": reutilizar_dist,
+            "dist_existente_validada": dist_validada,
             "cache_hit": os.environ.get("PUERTOBRAVO_CACHE_HIT", "no_informado"),
             "p4a": P4A_VERSION,
             "ndk": NDK_VERSION,

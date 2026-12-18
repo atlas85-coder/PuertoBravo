@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path, PurePosixPath
 import tarfile
 import zipfile
@@ -198,6 +199,49 @@ def _comando_de_prueba(reutilizar):
         ndk="/ndk",
         configuracion=compilar_apk.PERFILES["ligero"],
         reutilizar_dist=reutilizar,
+    )
+
+
+def _dist_restaurada(tmp_path, hostpython=True):
+    build = tmp_path / "build"
+    config = compilar_apk.PERFILES["ligero"]
+    dist = build / "p4a-storage/dists" / config["dist_name"]
+    dist.mkdir(parents=True)
+    ejecutable = tmp_path / "hostpython"
+    if hostpython:
+        ejecutable.write_text("python\n", encoding="utf-8")
+    (dist / "dist_info.json").write_text(
+        json.dumps({"hostpython": str(ejecutable)}), encoding="utf-8",
+    )
+    (dist / "build.py").write_text("# build\n", encoding="utf-8")
+    (dist / "gradlew").write_text("# gradlew\n", encoding="utf-8")
+    (dist / f"_python_bundle__{compilar_apk.ARCH}").mkdir()
+    (dist / "libs" / compilar_apk.ARCH).mkdir(parents=True)
+    return build, config
+
+
+def test_dist_restaurada_valida_hostpython_y_bundles(tmp_path):
+    build, config = _dist_restaurada(tmp_path)
+    assert compilar_apk.validar_dist_para_reutilizar(build, config)
+
+
+def test_dist_restaurada_rechaza_hostpython_ausente(tmp_path):
+    build, config = _dist_restaurada(tmp_path, hostpython=False)
+    with pytest.raises(RuntimeError, match="hostpython no existe"):
+        compilar_apk.validar_dist_para_reutilizar(build, config)
+
+
+def test_dist_restaurada_rechaza_bundle_ausente(tmp_path):
+    build, config = _dist_restaurada(tmp_path)
+    dist = build / "p4a-storage/dists" / config["dist_name"]
+    (dist / f"_python_bundle__{compilar_apk.ARCH}").rmdir()
+    with pytest.raises(RuntimeError, match="_python_bundle__arm64-v8a"):
+        compilar_apk.validar_dist_para_reutilizar(build, config)
+
+
+def test_ausencia_de_dist_no_la_marca_como_validada(tmp_path):
+    assert not compilar_apk.validar_dist_para_reutilizar(
+        tmp_path / "build", compilar_apk.PERFILES["ligero"],
     )
 
 

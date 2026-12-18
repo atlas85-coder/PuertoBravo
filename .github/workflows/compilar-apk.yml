@@ -132,6 +132,7 @@ jobs:
           path: |
             build/p4a-storage/packages
             build/p4a-storage/dists
+            build/p4a-storage/build/other_builds/hostpython3*/desktop/hostpython3/*/root/usr/local
           key: ${{ steps.huella-p4a.outputs.key }}
 
       - name: Compilar APK arm64
@@ -223,6 +224,7 @@ jobs:
           path: |
             build/p4a-storage/packages
             build/p4a-storage/dists
+            build/p4a-storage/build/other_builds/hostpython3*/desktop/hostpython3/*/root/usr/local
           key: ${{ steps.huella-p4a.outputs.key }}
 
       - name: Conservar el log de un fallo
@@ -258,5 +260,6 @@ jobs:
                   salida.write(f"- p4a: **{d['segundos_p4a']:.3f} s**\n")
                   salida.write(f"- Caché exacta (`cache-hit`): **{d['cache_hit']}**\n")
                   salida.write(f"- Reutilización solicitada: **{d['reutilizar_dist_solicitada']}**\n")
+                  salida.write(f"- Dist existente validada: **{d['dist_existente_validada']}**\n")
                   salida.write('- Esto mide empaquetado, no instalación ni jugabilidad en un teléfono.\n')
           PY
