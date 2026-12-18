@@ -22,16 +22,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Obtener la rama que se va a compilar
+      - name: Obtener sólo la revisión y los archivos de la variante ligera
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/workflows/compilar-apk.yml
+            android/**
+            herramientas/preparar_android.py
+            juego/**
+            main.py
+            data/datos/**
+            data/sonidos/por_defecto/**
+            LICENSE
+            LICENCIAS.md
+            LEEME.txt
 
       - name: Preparar Python para las herramientas
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-          cache: pip
 
       - name: Preparar Java
         uses: actions/setup-java@v6
@@ -89,7 +100,7 @@ jobs:
       - name: Comprobar el staging y la sintaxis
         shell: bash
         run: |
-          python -m py_compile android/compilar_apk.py android/verificar_apk.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py
+          python -m py_compile android/compilar_apk.py android/verificar_apk.py android/entrada_android.py android/huella_cache.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py
           python herramientas/preparar_android.py --raiz "$GITHUB_WORKSPACE" --destino "$GITHUB_WORKSPACE/build/staging-check" --perfil ligero
           python - <<'PY'
           import json
@@ -105,11 +116,31 @@ jobs:
           print(f"Perfil: {d['perfil']}; datos: {d['archivos_datos_de_serie']} archivos, {d['bytes_datos_de_serie']} bytes")
           PY
 
-      - name: Compilar APK arm64
+      - name: Calcular la huella exacta de la toolchain y las recetas
+        id: huella-p4a
         shell: bash
         run: |
+          set -eu
+          CLAVE="$(python android/huella_cache.py --raiz "$GITHUB_WORKSPACE" --perfil ligero)"
+          echo "key=$CLAVE" >> "$GITHUB_OUTPUT"
+          echo "Clave de caché p4a: $CLAVE"
+
+      - name: Restaurar downloads y dist sólo con coincidencia exacta
+        id: cache-p4a
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/p4a-storage/packages
+            build/p4a-storage/dists
+          key: ${{ steps.huella-p4a.outputs.key }}
+
+      - name: Compilar APK arm64
+        shell: bash
+        env:
+          PUERTOBRAVO_CACHE_HIT: ${{ steps.cache-p4a.outputs.cache-hit }}
+        run: |
           set -o pipefail
-          python android/compilar_apk.py --perfil ligero 2>&1 | tee build/apk-build.log
+          python android/compilar_apk.py --perfil ligero --reutilizar-dist 2>&1 | tee build/apk-build.log
 
       - name: Extraer error de compilación como anotaciones
         if: failure()
@@ -185,6 +216,15 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+      - name: Guardar caché nueva sólo tras compilar, verificar, firmar y publicar
+        if: success() && steps.cache-p4a.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/p4a-storage/packages
+            build/p4a-storage/dists
+          key: ${{ steps.huella-p4a.outputs.key }}
+
       - name: Conservar el log de un fallo
         if: failure()
         uses: actions/upload-artifact@v7
@@ -193,6 +233,30 @@ jobs:
           path: |
             build/sdk-install.log
             build/apk-build.log
+            build/compilacion-tiempo.json
             build/staging-check/ANDROID_STAGING.json
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Resumir los tiempos medidos
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          ruta = Path('build/compilacion-tiempo.json')
+          resumen = Path(os.environ['GITHUB_STEP_SUMMARY'])
+          with resumen.open('a', encoding='utf-8') as salida:
+              salida.write('## Compilación Android\n\n')
+              if not ruta.is_file():
+                  salida.write('No hubo una ejecución de p4a que pudiera medir.\n')
+              else:
+                  d = json.loads(ruta.read_text(encoding='utf-8'))
+                  salida.write(f"- p4a: **{d['segundos_p4a']:.3f} s**\n")
+                  salida.write(f"- Caché exacta (`cache-hit`): **{d['cache_hit']}**\n")
+                  salida.write(f"- Reutilización solicitada: **{d['reutilizar_dist_solicitada']}**\n")
+                  salida.write('- Esto mide empaquetado, no instalación ni jugabilidad en un teléfono.\n')
+          PY

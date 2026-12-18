@@ -117,22 +117,7 @@ def _copiar_codigo(raiz: Path, destino: Path) -> None:
         archivo = raiz / nombre
         if archivo.is_file():
             _copiar(archivo, destino / nombre)
-    (destino / "main.py").write_text(
-        '"""Entrada de la APK; la lógica sigue en puertobravo_main.py."""\n'
-        "import os\n"
-        "import sys\n"
-        "from pathlib import Path\n\n"
-        "RAIZ = Path(__file__).resolve().parent\n"
-        "os.chdir(RAIZ)\n"
-        "os.environ.setdefault(\"PUERTOBRAVO_IDIOMA\", \"es\")\n"
-        "os.environ.setdefault(\"PYTHONUTF8\", \"1\")\n"
-        "os.environ.setdefault(\"PYGAME_HIDE_SUPPORT_PROMPT\", \"1\")\n\n"
-        "from puertobravo_main import main\n\n"
-        "if __name__ == \"__main__\":\n"
-        "    sys.exit(main())\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    _copiar(raiz / "android" / "entrada_android.py", destino / "main.py")
 
 
 def preparar(raiz: Path, destino: Path, perfil: str = "completo") -> dict:

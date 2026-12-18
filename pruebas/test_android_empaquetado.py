@@ -46,6 +46,8 @@ def test_staging_copia_solo_tracked_y_crea_destinos_mutables(tmp_path, monkeypat
     (raiz / "juego").mkdir(parents=True)
     (raiz / "juego" / "app.py").write_text("# app\n", encoding="utf-8")
     (raiz / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+    (raiz / "android").mkdir()
+    (raiz / "android" / "entrada_android.py").write_text("# entrada de prueba\n", encoding="utf-8")
     for nombre in (
         "data/datos/mundo.json",
         "data/config/opciones.json",
@@ -68,7 +70,7 @@ def test_staging_copia_solo_tracked_y_crea_destinos_mutables(tmp_path, monkeypat
     assert not (destino / "data/voces/propias/mi_voz.ogg").exists()
     assert (destino / "data/config").is_dir()
     assert (destino / "data/partidas").is_dir()
-    assert (destino / "main.py").is_file()
+    assert (destino / "main.py").read_text(encoding="utf-8") == "# entrada de prueba\n"
     assert manifiesto["archivos_datos_de_serie"] == 1
     assert len(manifiesto["rutas_privadas_excluidas"]) == 3
     with pytest.raises(ValueError):
@@ -80,6 +82,8 @@ def test_staging_ligero_solo_copia_lo_basico_y_sonidos_por_defecto(tmp_path, mon
     (raiz / "juego").mkdir(parents=True)
     (raiz / "juego" / "app.py").write_text("# app\n", encoding="utf-8")
     (raiz / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+    (raiz / "android").mkdir()
+    (raiz / "android" / "entrada_android.py").write_text("# entrada de prueba\n", encoding="utf-8")
     incluidos = (
         "data/datos/mundo.json",
         "data/sonidos/por_defecto/paso.flac",
@@ -182,6 +186,34 @@ def test_inspector_ligero_rechaza_contenido_opcional(tmp_path):
     assert inspeccionar(apk)["perfil"] == "completo"
     with pytest.raises(ValueError, match="perfil ligero"):
         inspeccionar(apk, perfil="ligero")
+
+
+def _comando_de_prueba(reutilizar):
+    return compilar_apk.construir_comando_p4a(
+        ejecutable="p4a",
+        raiz=Path("/proyecto"),
+        build=Path("/proyecto/build"),
+        staging=Path("/proyecto/build/android_src"),
+        sdk="/sdk",
+        ndk="/ndk",
+        configuracion=compilar_apk.PERFILES["ligero"],
+        reutilizar_dist=reutilizar,
+    )
+
+
+def test_compilacion_local_conserva_reconstruccion_forzada():
+    comando = _comando_de_prueba(False)
+    assert "--force-build" in comando
+    assert "--allow-replace-dist" in comando
+
+
+def test_reutilizacion_ci_no_fuerza_ni_reemplaza_una_dist_incompatible():
+    comando = _comando_de_prueba(True)
+    assert "--force-build" not in comando
+    assert "--allow-replace-dist" not in comando
+    assert "--no-allow-replace-dist" in comando
+    assert comando[comando.index("--arch") + 1] == "arm64-v8a"
+    assert comando[comando.index("--ndk-api") + 1] == "24"
 
 
 def test_perfiles_ligeros_coinciden_y_no_sobrescriben_el_completo():

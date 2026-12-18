@@ -7,17 +7,28 @@ humana en Android y el registro de sus resultados.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 
 PAQUETE = "org.puertobravo.ley"
 NOMBRE = "Puerto Bravo NO VALIDADO"
 VERSION = "0.1.0-android.1"
+P4A_VERSION = "2026.5.9"
+PYTHON_VERSION = "3.14.2"
+ANDROID_API = "35"
+NDK_API = "24"
+NDK_VERSION = "28.2.13676358"
+BUILD_TOOLS_VERSION = "35.0.0"
+JAVA_VERSION = "17"
+ARCH = "arm64-v8a"
+BOOTSTRAP = "sdl2"
 REQUISITOS = "python3,sdl2,pygame_ce,numpy"
 PERFILES = {
     "completo": {
@@ -58,7 +69,57 @@ def _buscar_apk(directorio: Path) -> Path:
     return apks[0]
 
 
-def compilar(raiz: Path, p4a: str | None = None, perfil: str = "completo") -> Path:
+def construir_comando_p4a(
+    *,
+    ejecutable: str,
+    raiz: Path,
+    build: Path,
+    staging: Path,
+    sdk: str,
+    ndk: str,
+    configuracion: dict[str, str],
+    reutilizar_dist: bool,
+) -> list[str]:
+    """Construye la orden; la reutilización sólo se activa explícitamente en CI."""
+    comando = [
+        ejecutable, "apk", "--debug", "--color", "never",
+        "--sdk-dir", sdk,
+        "--ndk-dir", ndk,
+        "--android-api", ANDROID_API,
+        "--ndk-api", NDK_API,
+        "--arch", ARCH,
+        "--bootstrap", BOOTSTRAP,
+        "--java-build-tool", "gradle",
+        "--storage-dir", str(build / "p4a-storage"),
+        "--local-recipes", str(raiz / "android" / "recipes"),
+        "--private", str(staging),
+        "--requirements", REQUISITOS,
+        "--dist-name", configuracion["dist_name"],
+        "--package", PAQUETE,
+        "--name", configuracion["nombre"],
+        "--version", configuracion["version"],
+        "--numeric-version", configuracion["numeric_version"],
+        "--minsdk", NDK_API,
+        "--wakelock",
+        "--allow-backup", "false",
+        "--permission=INTERNET",
+    ]
+    if reutilizar_dist:
+        # p4a sustituye dist de forma predeterminada: hay que desactivarlo de
+        # forma explícita para que una incompatible detenga el run.
+        # La clave incluye versiones y recetas para evitar binarios antiguos.
+        return comando + ["--no-allow-replace-dist"]
+    # Una compilación local conserva el comportamiento seguro ante recetas
+    # modificadas: no reutiliza una dist cuyo contenido pueda haber cambiado.
+    return comando + ["--force-build", "--allow-replace-dist"]
+
+
+def compilar(
+    raiz: Path,
+    p4a: str | None = None,
+    perfil: str = "completo",
+    reutilizar_dist: bool = False,
+) -> Path:
     try:
         configuracion = PERFILES[perfil]
     except KeyError:
@@ -80,7 +141,7 @@ def compilar(raiz: Path, p4a: str | None = None, perfil: str = "completo") -> Pa
     )
     ejecutable = p4a or shutil.which("p4a")
     if not ejecutable:
-        raise RuntimeError("No se encontró p4a; instala python-for-android==2026.5.9")
+        raise RuntimeError(f"No se encontró p4a; instala python-for-android=={P4A_VERSION}")
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     ndk = os.environ.get("ANDROID_NDK_HOME") or os.environ.get("ANDROID_NDK_ROOT")
     if not sdk or not ndk:
@@ -95,32 +156,36 @@ def compilar(raiz: Path, p4a: str | None = None, perfil: str = "completo") -> Pa
         "PYTHONUNBUFFERED": "1",
         "PUERTOBRAVO_IDIOMA": "es",
     })
-    comando = [
-        ejecutable, "apk", "--debug", "--color", "never",
-        "--sdk-dir", sdk,
-        "--ndk-dir", ndk,
-        "--android-api", "35",
-        "--ndk-api", "24",
-        "--arch", "arm64-v8a",
-        "--bootstrap", "sdl2",
-        "--java-build-tool", "gradle",
-        "--storage-dir", str(build / "p4a-storage"),
-        "--local-recipes", str(raiz / "android" / "recipes"),
-        "--private", str(staging),
-        "--requirements", REQUISITOS,
-        "--dist-name", configuracion["dist_name"],
-        "--force-build",
-        "--allow-replace-dist",
-        "--package", PAQUETE,
-        "--name", configuracion["nombre"],
-        "--version", configuracion["version"],
-        "--numeric-version", configuracion["numeric_version"],
-        "--minsdk", "24",
-        "--wakelock",
-        "--allow-backup", "false",
-        "--permission=INTERNET",
-    ]
-    _ejecutar(comando, cwd=salida, env=env)
+    comando = construir_comando_p4a(
+        ejecutable=ejecutable,
+        raiz=raiz,
+        build=build,
+        staging=staging,
+        sdk=sdk,
+        ndk=ndk,
+        configuracion=configuracion,
+        reutilizar_dist=reutilizar_dist,
+    )
+    inicio = time.monotonic()
+    try:
+        _ejecutar(comando, cwd=salida, env=env)
+    finally:
+        tiempos = {
+            "perfil": perfil,
+            "segundos_p4a": round(time.monotonic() - inicio, 3),
+            "reutilizar_dist_solicitada": reutilizar_dist,
+            "cache_hit": os.environ.get("PUERTOBRAVO_CACHE_HIT", "no_informado"),
+            "p4a": P4A_VERSION,
+            "ndk": NDK_VERSION,
+            "android_api": ANDROID_API,
+            "ndk_api": NDK_API,
+            "arch": ARCH,
+        }
+        (build / "compilacion-tiempo.json").write_text(
+            json.dumps(tiempos, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     apk = _buscar_apk(salida)
     destino = artefactos / configuracion["archivo"]
     shutil.copy2(apk, destino)
@@ -145,22 +210,33 @@ def compilar(raiz: Path, p4a: str | None = None, perfil: str = "completo") -> Pa
         f"Paquete: {PAQUETE}\nVersión: {configuracion['version']}\n"
         f"Perfil: {perfil}\nRevisión: {revision}\n"
         "Arquitectura: arm64-v8a; Android mínimo: 24; API de compilación: 35.\n"
-        "Compilación: python-for-android 2026.5.9, Python 3.14.2, SDL2.\n\n"
+        f"Compilación: python-for-android {P4A_VERSION}, Python {PYTHON_VERSION}, SDL2.\n\n"
         f"{alcance}\n\n"
         "Esto sólo demuestra que el empaquetado terminó. No demuestra que la\n"
         "variante funcione en Android. Pendientes de porte y prueba física: audio\n"
         "PCM y códecs, voz/TTS, almacenamiento, gestos/touch/TalkBack, ciclo\n"
         "de vida, portapapeles y cifrado. La tabla de gestos no ha cambiado.\n\n"
-        "Instala la APK sólo en un teléfono de pruebas. Para diagnosticar un\n"
-        "fallo, conecta el teléfono con adb y conserva `adb logcat` junto con\n"
-        "el modelo, la versión de Android y los pasos exactos. No envíes\n"
-        "partidas, configuración, voces propias ni otros datos personales.\n",
+        "Instala la APK sólo en un teléfono de pruebas. Si una excepción de\n"
+        "Python impide arrancar, se intentará mostrar un diálogo nativo de SDL;\n"
+        "si éste falla, una pantalla desplazable con pygame. Pulsa OK/Cerrar\n"
+        "sólo después de leer o copiar la última línea. El traceback completo\n"
+        "queda en files/puertobravo-crash.txt dentro del almacenamiento privado\n"
+        "de org.puertobravo.ley y entre PUERTOBRAVO_TRACEBACK_INICIO/FIN en\n"
+        "logcat. Una señal nativa fatal puede no permitir ninguno de esos avisos.\n\n"
+        "Con adb, la copia se puede leer con:\n"
+        "  adb run-as org.puertobravo.ley cat files/puertobravo-crash.txt\n"
+        "Conserva `adb logcat -e PUERTOBRAVO`, el modelo, la versión de Android\n"
+        "y los pasos exactos. No envíes partidas, configuración, voces propias\n"
+        "ni otros datos personales.\n",
         encoding="utf-8",
         newline="\n",
     )
     manifiesto = staging / "ANDROID_STAGING.json"
     if manifiesto.is_file():
         shutil.copy2(manifiesto, artefactos / "ANDROID_STAGING.json")
+    tiempos = build / "compilacion-tiempo.json"
+    if tiempos.is_file():
+        shutil.copy2(tiempos, artefactos / "compilacion-tiempo.json")
     print(destino, flush=True)
     return destino
 
@@ -170,8 +246,13 @@ def main(argv=None) -> int:
     parser.add_argument("--raiz", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--p4a", help="Ruta al ejecutable p4a (opcional)")
     parser.add_argument("--perfil", choices=sorted(PERFILES), default="completo")
+    parser.add_argument(
+        "--reutilizar-dist",
+        action="store_true",
+        help="Permite reutilizar una dist compatible; sólo usar con la clave de caché de CI",
+    )
     args = parser.parse_args(argv)
-    compilar(args.raiz, args.p4a, args.perfil)
+    compilar(args.raiz, args.p4a, args.perfil, reutilizar_dist=args.reutilizar_dist)
     return 0
 
 
