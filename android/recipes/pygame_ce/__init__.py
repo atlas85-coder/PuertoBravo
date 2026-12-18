@@ -23,7 +23,7 @@ from pythonforandroid.toolchain import current_directory
 class PygameCERecipe(CompiledComponentsPythonRecipe):
     name = "pygame_ce"
     version = "2.5.8"
-    url = "https://codeload.github.com/pygame-community/pygame-ce/tar.gz/refs/tags/{version}"
+    url = "https://github.com/pygame-community/pygame-ce/archive/refs/tags/{version}.tar.gz"
     sha512sum = "edb68e87e3ed16b5b4a7948f7e86b4e68a1149cc1b904294ddbff3507922222da0b29829b4cb495489c763850b9f901f1a57639cce733f705c31b6ea35f9b8ec"
     site_packages_name = "pygame"
     depends = ["sdl2", "sdl2_image", "sdl2_mixer", "sdl2_ttf", "setuptools", "jpeg", "png"]
