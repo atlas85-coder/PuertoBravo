@@ -8,6 +8,7 @@ import zipfile
 
 import pytest
 
+from android import compilar_apk, verificar_apk
 from android.verificar_apk import inspeccionar
 from herramientas import preparar_android
 
@@ -74,10 +75,56 @@ def test_staging_copia_solo_tracked_y_crea_destinos_mutables(tmp_path, monkeypat
         preparar_android.preparar(raiz, raiz / "build")
 
 
-def _apk_falsa(ruta: Path, privado: str = "data/datos/mundo.json") -> None:
+def test_staging_ligero_solo_copia_lo_basico_y_sonidos_por_defecto(tmp_path, monkeypatch):
+    raiz = tmp_path / "proyecto"
+    (raiz / "juego").mkdir(parents=True)
+    (raiz / "juego" / "app.py").write_text("# app\n", encoding="utf-8")
+    (raiz / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+    incluidos = (
+        "data/datos/mundo.json",
+        "data/sonidos/por_defecto/paso.flac",
+    )
+    for nombre in incluidos:
+        archivo = raiz / nombre
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        archivo.write_text(nombre, encoding="utf-8")
+    tracked = [PurePosixPath(n) for n in (
+        *incluidos,
+        "data/config/opciones.json",
+        "data/docs/manual.html",
+        "data/idiomas/en/textos.json",
+        "data/mods/costa_dorada.json",
+        "data/musica/menu/menu_1.mp3",
+        "data/phonon/otro.safetensors",
+        "data/radio/bravo.mp3",
+        "data/sonidos/alternativo/paso.flac",
+        "data/sonidos/envolvente/paso.flac",
+        "data/sonidos/realista/paso.flac",
+        "data/sonidos/retro/paso.flac",
+        "data/voces/historia_principal_es/oc01.ogg",
+    )]
+    monkeypatch.setattr(preparar_android, "_archivos_tracked", lambda _raiz: tracked)
+    destino = raiz / "build" / "android_src_ligero"
+    manifiesto = preparar_android.preparar(raiz, destino, perfil="ligero")
+    assert manifiesto["perfil"] == "ligero"
+    assert set(manifiesto["datos_de_serie"]) == set(incluidos)
+    assert manifiesto["prefijos_datos"] == ["data/datos/", "data/sonidos/por_defecto/"]
+    for nombre in incluidos:
+        assert (destino / nombre).is_file()
+    for nombre in tracked:
+        if nombre.as_posix() not in incluidos:
+            assert not (destino / nombre).exists()
+    assert "data/config/opciones.json" in manifiesto["rutas_privadas_excluidas"]
+
+
+def _apk_falsa(
+    ruta: Path,
+    privado: str = "data/datos/mundo.json",
+    adicionales: tuple[str, ...] = (),
+) -> None:
     memoria = io.BytesIO()
     with tarfile.open(fileobj=memoria, mode="w:gz") as tar:
-        for nombre in ("main.py", "puertobravo_main.py", "juego/app.py", privado):
+        for nombre in ("main.py", "puertobravo_main.py", "juego/app.py", privado, *adicionales):
             datos = nombre.encode("utf-8")
             info = tarfile.TarInfo(nombre)
             info.size = len(datos)
@@ -117,3 +164,30 @@ def test_inspector_rechaza_traversal_en_private_tar(tmp_path):
         paquete.writestr("lib/arm64-v8a/libmain.so", b"main")
     with pytest.raises(ValueError, match="Ruta insegura"):
         inspeccionar(apk)
+
+
+def test_inspector_ligero_acepta_datos_basicos_y_sonidos_por_defecto(tmp_path):
+    apk = tmp_path / "ligera.apk"
+    sonido = "data/sonidos/por_defecto/paso.flac"
+    _apk_falsa(apk, adicionales=(sonido,))
+    informe = inspeccionar(apk, perfil="ligero")
+    assert informe["perfil"] == "ligero"
+    assert informe["archivos_datos"] == 2
+    assert informe["bytes_datos"] == len("data/datos/mundo.json") + len(sonido)
+
+
+def test_inspector_ligero_rechaza_contenido_opcional(tmp_path):
+    apk = tmp_path / "ligera-con-voces.apk"
+    _apk_falsa(apk, privado="data/voces/historia_principal_es/oc01.ogg")
+    assert inspeccionar(apk)["perfil"] == "completo"
+    with pytest.raises(ValueError, match="perfil ligero"):
+        inspeccionar(apk, perfil="ligero")
+
+
+def test_perfiles_ligeros_coinciden_y_no_sobrescriben_el_completo():
+    assert verificar_apk.PERFILES_CONTENIDO["ligero"] == preparar_android.PERFILES_DATOS["ligero"]
+    completo = compilar_apk.PERFILES["completo"]
+    ligero = compilar_apk.PERFILES["ligero"]
+    assert ligero["archivo"] == "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk"
+    assert ligero["dist_name"] != completo["dist_name"]
+    assert int(ligero["numeric_version"]) > int(completo["numeric_version"])

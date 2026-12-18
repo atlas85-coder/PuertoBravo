@@ -19,6 +19,22 @@ PAQUETE = "org.puertobravo.ley"
 NOMBRE = "Puerto Bravo NO VALIDADO"
 VERSION = "0.1.0-android.1"
 REQUISITOS = "python3,sdl2,pygame_ce,numpy"
+PERFILES = {
+    "completo": {
+        "nombre": NOMBRE,
+        "version": VERSION,
+        "numeric_version": "1002401",
+        "dist_name": "puertobravo-android",
+        "archivo": "PuertoBravo-NO_VALIDADO-arm64.apk",
+    },
+    "ligero": {
+        "nombre": "Puerto Bravo LIGERA NO VALIDADO",
+        "version": "0.1.0-android.2-lite.1",
+        "numeric_version": "1002402",
+        "dist_name": "puertobravo-android-ligero",
+        "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
+    },
+}
 
 
 def _ejecutar(comando: list[str], *, cwd: Path, env: dict[str, str]) -> None:
@@ -42,7 +58,11 @@ def _buscar_apk(directorio: Path) -> Path:
     return apks[0]
 
 
-def compilar(raiz: Path, p4a: str | None = None) -> Path:
+def compilar(raiz: Path, p4a: str | None = None, perfil: str = "completo") -> Path:
+    try:
+        configuracion = PERFILES[perfil]
+    except KeyError:
+        raise ValueError(f"Perfil de compilación desconocido: {perfil!r}") from None
     raiz = raiz.resolve()
     build = raiz / "build"
     staging = build / "android_src"
@@ -54,7 +74,7 @@ def compilar(raiz: Path, p4a: str | None = None) -> Path:
         directorio.mkdir(parents=True)
     _ejecutar(
         [sys.executable, str(raiz / "herramientas" / "preparar_android.py"),
-         "--raiz", str(raiz), "--destino", str(staging)],
+         "--raiz", str(raiz), "--destino", str(staging), "--perfil", perfil],
         cwd=raiz,
         env=os.environ.copy(),
     )
@@ -88,13 +108,13 @@ def compilar(raiz: Path, p4a: str | None = None) -> Path:
         "--local-recipes", str(raiz / "android" / "recipes"),
         "--private", str(staging),
         "--requirements", REQUISITOS,
-        "--dist-name", "puertobravo-android",
+        "--dist-name", configuracion["dist_name"],
         "--force-build",
         "--allow-replace-dist",
         "--package", PAQUETE,
-        "--name", NOMBRE,
-        "--version", VERSION,
-        "--numeric-version", "1002401",
+        "--name", configuracion["nombre"],
+        "--version", configuracion["version"],
+        "--numeric-version", configuracion["numeric_version"],
         "--minsdk", "24",
         "--wakelock",
         "--allow-backup", "false",
@@ -102,7 +122,7 @@ def compilar(raiz: Path, p4a: str | None = None) -> Path:
     ]
     _ejecutar(comando, cwd=salida, env=env)
     apk = _buscar_apk(salida)
-    destino = artefactos / "PuertoBravo-NO_VALIDADO-arm64.apk"
+    destino = artefactos / configuracion["archivo"]
     shutil.copy2(apk, destino)
     try:
         revision = subprocess.check_output(
@@ -110,14 +130,25 @@ def compilar(raiz: Path, p4a: str | None = None) -> Path:
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         revision = "desconocida"
+    if perfil == "ligero":
+        alcance = (
+            "Contenido: código, data/datos y data/sonidos/por_defecto solamente.\n"
+            "Se excluyen voces, música, radio, mods, docs, Phonon, otros idiomas\n"
+            "y los paquetes de sonido alternativo, realista, retro y envolvente.\n"
+            "La ausencia de contenido opcional puede limitar las funciones del juego."
+        )
+    else:
+        alcance = "Contenido: perfil completo de datos de serie."
     leeme = artefactos / "LEEME-ANDROID.txt"
     leeme.write_text(
         "PUERTO BRAVO — APK DE DIAGNÓSTICO, NO VALIDADA\n\n"
-        f"Paquete: {PAQUETE}\nVersión: {VERSION}\nRevisión: {revision}\n"
+        f"Paquete: {PAQUETE}\nVersión: {configuracion['version']}\n"
+        f"Perfil: {perfil}\nRevisión: {revision}\n"
         "Arquitectura: arm64-v8a; Android mínimo: 24; API de compilación: 35.\n"
         "Compilación: python-for-android 2026.5.9, Python 3.14.2, SDL2.\n\n"
-        "Esto sólo demuestra que el empaquetado terminó. No demuestra que el\n"
-        "juego completo funcione. Pendientes de porte y prueba física: audio\n"
+        f"{alcance}\n\n"
+        "Esto sólo demuestra que el empaquetado terminó. No demuestra que la\n"
+        "variante funcione en Android. Pendientes de porte y prueba física: audio\n"
         "PCM y códecs, voz/TTS, almacenamiento, gestos/touch/TalkBack, ciclo\n"
         "de vida, portapapeles y cifrado. La tabla de gestos no ha cambiado.\n\n"
         "Instala la APK sólo en un teléfono de pruebas. Para diagnosticar un\n"
@@ -138,8 +169,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raiz", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--p4a", help="Ruta al ejecutable p4a (opcional)")
+    parser.add_argument("--perfil", choices=sorted(PERFILES), default="completo")
     args = parser.parse_args(argv)
-    compilar(args.raiz, args.p4a)
+    compilar(args.raiz, args.p4a, args.perfil)
     return 0
 
 

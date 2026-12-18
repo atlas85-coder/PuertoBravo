@@ -17,6 +17,10 @@ PRIVADOS = (
     "data/phonon/model.q8.gguf", "data/radio/mi_musica/",
     "data/sonidos/_prueba/", "data/voces/propias/", "data/voces_generadas/",
 )
+PERFILES_CONTENIDO = {
+    "completo": None,
+    "ligero": ("data/datos/", "data/sonidos/por_defecto/"),
+}
 
 
 def _segura(nombre: str) -> bool:
@@ -24,7 +28,11 @@ def _segura(nombre: str) -> bool:
     return bool(ruta.parts) and not ruta.is_absolute() and ".." not in ruta.parts and "\\" not in nombre
 
 
-def inspeccionar(apk: Path) -> dict:
+def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
+    try:
+        prefijos_permitidos = PERFILES_CONTENIDO[perfil]
+    except KeyError:
+        raise ValueError(f"Perfil de inspección desconocido: {perfil!r}") from None
     apk = apk.resolve()
     sha256 = hashlib.sha256()
     with apk.open("rb") as archivo:
@@ -44,6 +52,8 @@ def inspeccionar(apk: Path) -> dict:
             with tarfile.open(fileobj=privado, mode="r:gz") as tar:
                 miembros = tar.getmembers()
     rutas = []
+    archivos_datos = 0
+    bytes_datos = 0
     for miembro in miembros:
         crudo = miembro.name
         if crudo.startswith("/") or "\\" in crudo:
@@ -55,6 +65,11 @@ def inspeccionar(apk: Path) -> dict:
             raise ValueError("Enlace o dispositivo en private.tar: " + miembro.name)
         if nombre.startswith(PRIVADOS):
             raise ValueError("Dato privado incluido en private.tar: " + nombre)
+        if miembro.isfile() and nombre.startswith("data/"):
+            archivos_datos += 1
+            bytes_datos += miembro.size
+            if prefijos_permitidos is not None and not nombre.startswith(prefijos_permitidos):
+                raise ValueError("Contenido fuera del perfil ligero en private.tar: " + nombre)
         rutas.append(nombre)
     for requerido in ("main.py", "puertobravo_main.py", "juego/app.py"):
         if requerido not in rutas and requerido + "c" not in rutas:
@@ -64,6 +79,9 @@ def inspeccionar(apk: Path) -> dict:
         "bytes": apk.stat().st_size,
         "sha256": sha256.hexdigest(),
         "entradas_private_tar": len(rutas),
+        "perfil": perfil,
+        "archivos_datos": archivos_datos,
+        "bytes_datos": bytes_datos,
         "arquitectura": "arm64-v8a",
         "datos_privados_detectados": [],
         "resultado": "Estructura y allowlist correctas; funcionalidad Android no validada",
@@ -74,8 +92,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("--json", type=Path, dest="json_salida")
+    parser.add_argument("--perfil", choices=sorted(PERFILES_CONTENIDO), default="completo")
     args = parser.parse_args(argv)
-    informe = inspeccionar(args.apk)
+    informe = inspeccionar(args.apk, args.perfil)
     texto = json.dumps(informe, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if args.json_salida:
         args.json_salida.write_text(texto, encoding="utf-8", newline="\n")

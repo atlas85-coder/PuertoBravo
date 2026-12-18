@@ -1,7 +1,8 @@
 """Prepara el árbol fuente de Android sin copiar datos personales.
 
 Este script no compila ni valida el juego. Copia el código y los datos de serie
-controlados por git a ``build/android_src``; Buildozer trabaja sobre esa copia.
+controlados por git a ``build/android_src``; python-for-android usa esa copia.
+El perfil ``ligero`` limita los datos a lo básico y a los sonidos por defecto.
 """
 from __future__ import annotations
 
@@ -22,6 +23,13 @@ PREFIJOS_DATOS = (
     "data/sonidos/",
     "data/voces/",
 )
+PERFILES_DATOS = {
+    "completo": PREFIJOS_DATOS,
+    "ligero": (
+        "data/datos/",
+        "data/sonidos/por_defecto/",
+    ),
+}
 PREFIJOS_PRIVADOS = (
     "data/actualizacion/",
     "data/comunidad_descargada.json",
@@ -64,10 +72,20 @@ def _ruta_relativa(valor: str) -> PurePosixPath:
     return ruta
 
 
-def es_dato_de_serie(valor: str) -> bool:
-    """Indica si una ruta tracked puede incluirse sin datos del jugador."""
+def _prefijos_perfil(perfil: str) -> tuple[str, ...]:
+    try:
+        return PERFILES_DATOS[perfil]
+    except KeyError:
+        raise ValueError(f"Perfil de contenido desconocido: {perfil!r}") from None
+
+
+def es_dato_de_serie(valor: str, perfil: str = "completo") -> bool:
+    """Indica si una ruta tracked pertenece al perfil y no es privada."""
     ruta = _ruta_relativa(valor).as_posix()
-    return ruta.startswith(PREFIJOS_DATOS) and not ruta.startswith(PREFIJOS_PRIVADOS)
+    return (
+        ruta.startswith(_prefijos_perfil(perfil))
+        and not ruta.startswith(PREFIJOS_PRIVADOS)
+    )
 
 
 def _archivos_tracked(raiz: Path) -> list[PurePosixPath]:
@@ -117,8 +135,9 @@ def _copiar_codigo(raiz: Path, destino: Path) -> None:
     )
 
 
-def preparar(raiz: Path, destino: Path) -> dict:
+def preparar(raiz: Path, destino: Path, perfil: str = "completo") -> dict:
     """Crea el staging y devuelve un manifiesto solo con rutas relativas."""
+    prefijos = _prefijos_perfil(perfil)
     raiz = raiz.resolve()
     destino = destino.resolve()
     build = (raiz / "build").resolve()
@@ -134,7 +153,7 @@ def preparar(raiz: Path, destino: Path) -> dict:
     total = 0
     for relativa in _archivos_tracked(raiz):
         nombre = relativa.as_posix()
-        if not es_dato_de_serie(nombre):
+        if not es_dato_de_serie(nombre, perfil):
             if nombre.startswith(PREFIJOS_PRIVADOS):
                 excluidos.append(nombre)
             continue
@@ -146,6 +165,8 @@ def preparar(raiz: Path, destino: Path) -> dict:
         (destino / nombre).mkdir(parents=True, exist_ok=True)
 
     manifiesto = {
+        "perfil": perfil,
+        "prefijos_datos": list(prefijos),
         "archivos_datos_de_serie": len(incluidos),
         "archivos_totales": sum(1 for p in destino.rglob("*") if p.is_file()),
         "bytes_datos_de_serie": total,
@@ -166,12 +187,14 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raiz", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--destino", type=Path)
+    parser.add_argument("--perfil", choices=sorted(PERFILES_DATOS), default="completo")
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     destino = args.destino or raiz / "build" / "android_src"
-    manifiesto = preparar(raiz, destino)
+    manifiesto = preparar(raiz, destino, args.perfil)
     print(json.dumps({
         "destino": str(destino),
+        "perfil": args.perfil,
         "bytes_datos_de_serie": manifiesto["bytes_datos_de_serie"],
         "rutas_privadas_excluidas": len(manifiesto["rutas_privadas_excluidas"]),
         "dependencias_pendientes": len(DEPENDENCIAS_PENDIENTES),

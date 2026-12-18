@@ -1,4 +1,4 @@
-name: Compilar APK Android de diagnóstico
+name: Compilar APK Android ligera de diagnóstico
 
 "on":
   workflow_dispatch:
@@ -90,22 +90,26 @@ jobs:
         shell: bash
         run: |
           python -m py_compile android/compilar_apk.py android/verificar_apk.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py
-          python herramientas/preparar_android.py --raiz "$GITHUB_WORKSPACE" --destino "$GITHUB_WORKSPACE/build/staging-check"
+          python herramientas/preparar_android.py --raiz "$GITHUB_WORKSPACE" --destino "$GITHUB_WORKSPACE/build/staging-check" --perfil ligero
           python - <<'PY'
           import json
           from pathlib import Path
           p = Path('build/staging-check/ANDROID_STAGING.json')
           d = json.loads(p.read_text(encoding='utf-8'))
+          assert d['perfil'] == 'ligero'
           assert d['archivos_datos_de_serie'] > 0
+          assert any(x.startswith('data/datos/') for x in d['datos_de_serie'])
+          assert any(x.startswith('data/sonidos/por_defecto/') for x in d['datos_de_serie'])
+          assert all(x.startswith(('data/datos/', 'data/sonidos/por_defecto/')) for x in d['datos_de_serie'])
           assert not any(x.startswith(('data/config/', 'data/partidas/', 'data/voces/propias/', 'data/radio/mi_musica/')) for x in d['datos_de_serie'])
-          print(f"Datos de serie: {d['archivos_datos_de_serie']} archivos, {d['bytes_datos_de_serie']} bytes")
+          print(f"Perfil: {d['perfil']}; datos: {d['archivos_datos_de_serie']} archivos, {d['bytes_datos_de_serie']} bytes")
           PY
 
       - name: Compilar APK arm64
         shell: bash
         run: |
           set -o pipefail
-          python android/compilar_apk.py 2>&1 | tee build/apk-build.log
+          python android/compilar_apk.py --perfil ligero 2>&1 | tee build/apk-build.log
 
       - name: Extraer error de compilación como anotaciones
         if: failure()
@@ -167,15 +171,15 @@ jobs:
       - name: Verificar estructura, firma y contenido privado
         shell: bash
         run: |
-          python android/verificar_apk.py build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk --json build/outputs/verificacion-apk.json
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk | head -20
+          python android/verificar_apk.py build/outputs/PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk --perfil ligero --json build/outputs/verificacion-apk.json
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/outputs/PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging build/outputs/PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk | head -20
 
       - name: Publicar artefacto de diagnóstico
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: PuertoBravo-NO_VALIDADO-arm64-${{ github.run_number }}
+          name: PuertoBravo-LIGERA-NO_VALIDADO-arm64-${{ github.run_number }}
           path: build/outputs/
           if-no-files-found: error
           retention-days: 7
