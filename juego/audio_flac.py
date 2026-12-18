@@ -9,6 +9,9 @@ import os
 
 import numpy as np
 
+from . import registro
+from .plataforma import cargar_biblioteca
+
 
 _BIBLIOTECA = None
 
@@ -52,7 +55,6 @@ def cargar():
                     f"No se pudo cargar PUERTOBRAVO_FLAC_LIBRARY={nombre}: {error}"
                 ) from error
         else:
-            from .plataforma import cargar_biblioteca
             biblioteca = cargar_biblioteca("libpb_flac.so")
         _BIBLIOTECA = _configurar(biblioteca)
     return _BIBLIOTECA
@@ -104,8 +106,9 @@ class ArchivoFLAC:
                     f"FLAC con formato no admitido: {self.channels} canales, "
                     f"{self.samplerate} Hz, {self.bits} bits"
                 )
-        except Exception:
+        except Exception as error:
             self.close()
+            registro.aviso("audio", "No se pudo abrir el FLAC; recursos cerrados", error=error)
             raise
 
     def __enter__(self):
@@ -117,7 +120,8 @@ class ArchivoFLAC:
     def __del__(self):
         try:
             self.close()
-        except Exception:
+        except (AttributeError, OSError, RuntimeError, TypeError, ValueError, ctypes.ArgumentError):
+            # Durante la destrucción o el cierre del intérprete no es seguro registrar.
             pass
 
     def close(self):

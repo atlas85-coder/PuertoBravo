@@ -15,7 +15,8 @@ import threading
 import time
 
 import numpy as np
-from . import registro
+from . import registro, salidas
+from .plataforma import en_android
 
 SR = 44100
 ITD_MAX = 28.0      # muestras de retardo máximo entre oídos
@@ -183,7 +184,6 @@ class Mezclador:
     @staticmethod
     def _wasapi(sd, nombre=""):
         """El índice WASAPI de esa salida (por su nombre corto de Windows), o el de la de por defecto si no se da nombre."""
-        from . import salidas
         try:
             for h in sd.query_hostapis():
                 if "WASAPI" not in h["name"]:
@@ -200,8 +200,6 @@ class Mezclador:
 
     def _abrir(self, bloque):
         """Abre SDL en Android; en escritorio conserva WASAPI/PortAudio."""
-        from .plataforma import en_android
-        from . import salidas
         self._defecto_visto = salidas.por_defecto()
         if en_android():
             self._usa_sdl = True
@@ -777,7 +775,6 @@ class Mezclador:
         if ahora - self._t_vigila < VIGILAR_CADA:
             return False
         self._t_vigila = ahora
-        from . import salidas
         defecto = salidas.por_defecto()
         motivo = None
         if self.stream is None:

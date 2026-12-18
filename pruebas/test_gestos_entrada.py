@@ -1,5 +1,6 @@
 """Traducción determinista de gestos ya reconocidos; no prueba un dispositivo Android."""
 import math
+from types import SimpleNamespace
 
 import pygame
 import pytest
@@ -9,6 +10,7 @@ from juego import registro
 from juego.app import App
 from juego.gestos_entrada import Gesto, TraductorGestos
 from juego.gestos_protocolo import codificar_gesto, decodificar_gesto
+from juego.gestos_pygame import EntradaGestosPygame
 from juego.gestos_reconocer import Contacto, RecognizadorGestosSimulado
 from juego.mando import Mando
 import juego.mando as modulo_mando
@@ -389,3 +391,67 @@ def test_arrastre_llega_al_movimiento_de_una_partida_real(robot):
     robot.frames(2)
     assert pygame.K_RIGHT not in app.teclas
     assert pygame.K_LSHIFT not in app.teclas
+
+
+def _entrada_real(app_gestos, reloj):
+    entrada = EntradaGestosPygame(
+        app_gestos, reloj=lambda: reloj[0], tamano=lambda: (1080, 2340), densidad=3.0,
+    )
+    app_gestos.entrada_gestos = entrada
+    return entrada
+
+
+def _dedo_real(tipo, x=0.5, y=0.5, identidad=1):
+    return pygame.event.Event(
+        tipo, touch_id=4, finger_id=identidad, x=x, y=y, dx=0.0, dy=0.0,
+    )
+
+
+def test_app_atender_convierte_finger_en_la_tecla_del_deslizamiento(app_gestos):
+    reloj = [0.0]
+    _entrada_real(app_gestos, reloj)
+    app_gestos.atender([_dedo_real(pygame.FINGERDOWN, x=0.2)])
+    reloj[0] = 50.0
+    app_gestos.atender([_dedo_real(pygame.FINGERMOTION, x=0.4)])
+    reloj[0] = 100.0
+    app_gestos.atender([_dedo_real(pygame.FINGERUP, x=0.4)])
+    assert teclas(app_gestos) == [(pygame.K_RIGHT, 0)]
+
+
+def test_app_paso_vence_el_mantenimiento_y_foco_cancela_el_contacto(app_gestos):
+    reloj = [0.0]
+    entrada = _entrada_real(app_gestos, reloj)
+    app_gestos.voz = SimpleNamespace(paso=lambda: None)
+    app_gestos.mez = SimpleNamespace(actualizar=lambda: None)
+    app_gestos._recarga_pendiente = lambda _dt: None
+    app_gestos._musica = lambda _dt: None
+    app_gestos.pila[-1].actualizar = lambda _dt: None
+    app_gestos.mando.actualizar = lambda _dt: None
+
+    app_gestos.atender([_dedo_real(pygame.FINGERDOWN)])
+    reloj[0] = 500.0
+    app_gestos.paso(0.5)
+    assert app_gestos.teclas == {pygame.K_SPACE}
+    assert teclas(app_gestos) == [(pygame.K_SPACE, 0)]
+
+    reloj[0] = 600.0
+    app_gestos.atender([pygame.event.Event(pygame.WINDOWFOCUSLOST)])
+    assert not app_gestos.teclas
+    assert not entrada._activos
+    antes = len(app_gestos.pila[-1].eventos)
+    reloj[0] = 700.0
+    app_gestos.atender([_dedo_real(pygame.FINGERUP)])
+    assert len(app_gestos.pila[-1].eventos) == antes
+
+
+def test_app_cancelar_gestos_limpia_tambien_el_reconocedor(app_gestos):
+    reloj = [0.0]
+    entrada = _entrada_real(app_gestos, reloj)
+    app_gestos.atender([_dedo_real(pygame.FINGERDOWN)])
+    assert entrada._activos
+    app_gestos.abrir(PantallaFalsa(app_gestos))
+    assert not entrada._activos
+    reloj[0] = 100.0
+    # La suelta pertenece a la pantalla anterior y no debe llegar como contacto nuevo.
+    app_gestos.atender([_dedo_real(pygame.FINGERUP)])
+    assert teclas(app_gestos) == []

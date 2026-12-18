@@ -74,7 +74,7 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
             if prefijos_permitidos is not None and not nombre.startswith(prefijos_permitidos):
                 raise ValueError("Contenido fuera del perfil ligero en private.tar: " + nombre)
         rutas.append(nombre)
-    for requerido in ("main.py", "puertobravo_main.py", "juego/app.py"):
+    for requerido in ("main.py", "puertobravo_main.py", "juego/app.py", "juego/gestos_pygame.py"):
         if requerido not in rutas and requerido + "c" not in rutas:
             raise ValueError("Falta código en private.tar: " + requerido)
     return {

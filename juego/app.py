@@ -10,8 +10,10 @@ from . import menus_juego, mundo, opciones_propias, packs, registro, sintesis
 from .audio import Mezclador
 from .config import Config
 from .gestos_entrada import TraductorGestos
+from .gestos_pygame import crear_entrada_android
 from .mando import Mando
 from .musica import MusicaAmbiente, Radio
+from .plataforma import en_android
 from .voz import Voz
 
 
@@ -155,7 +157,6 @@ class App:
             self.voz.decir(tr('{NOMBRE}. Cargando, espera un momento.').format(NOMBRE=(NOMBRE)), True)
         registro.info("arranque", "Voz y mezclador listos", error_de_sonido=self.mez.error or "ninguno")
         self.info_sonidos = packs.cargar(self.mez, self.cfg)
-        from .plataforma import en_android
         if en_android():
             errores = getattr(self.mez, "errores_carga", {})
             basicos_con_error = sorted(set(sintesis.NOMBRES_BASICOS) & set(errores))
@@ -191,6 +192,7 @@ class App:
         self.reloj = pygame.time.Clock()
         self.mando = Mando(self)
         self.gestos = TraductorGestos(self)
+        self.entrada_gestos = crear_entrada_android(self) if en_android() and not pruebas else None
         self.t_estado = 0.0
         self.lentos = 0
         if registro.activo():
@@ -460,6 +462,9 @@ class App:
             self.pila[-1].texto_tecleado(texto)
 
     def _cancelar_gestos(self):
+        entrada = getattr(self, "entrada_gestos", None)
+        if entrada is not None:
+            entrada.cancelar()
         traductor = getattr(self, "gestos", None)
         if traductor is not None:
             traductor.cancelar()
@@ -497,6 +502,9 @@ class App:
             if not prueba or voces.sonar(self, prueba) is None:
                 self.son("error")
                 self.decir(tr("No se ha podido generar la prueba."), True)
+        entrada = getattr(self, "entrada_gestos", None)
+        if entrada is not None:
+            entrada.avanzar()
         if self.pila:
             cima = self.pila[-1]
             self.mez.mundo_pausado = getattr(cima, "pausa_mundo", True)
@@ -577,6 +585,9 @@ class App:
         for ev in sin_letras_que_no_llegan(eventos):
             if self.mando.evento(ev):
                 continue
+            entrada = getattr(self, "entrada_gestos", None)
+            if entrada is not None and entrada.evento(ev):
+                continue
             if ev.type == pygame.QUIT:
                 self._cancelar_gestos()
                 self.activo = False
@@ -596,6 +607,7 @@ class App:
             elif ev.type in (pygame.WINDOWFOCUSGAINED,):
                 self.con_foco = True
             elif ev.type == pygame.VIDEORESIZE:
+                self._cancelar_gestos()
                 repintar = True
         return repintar
 

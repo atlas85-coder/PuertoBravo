@@ -33,6 +33,7 @@ import time
 
 from . import genero, i18n, registro, rutas
 from . import reparto as reparto_mision
+from .plataforma import en_android
 from .rutas_audio import sistema as _ruta_fs, abrir as _abrir_audio
 
 PROTA = tr("Dani")                                       # con este nombre figuran en los datos las frases del protagonista
@@ -86,7 +87,6 @@ def escribir_ogg(ruta, pcm, sr):
     try:
         import soundfile as sf
     except (ImportError, OSError) as error:
-        from .plataforma import en_android
         if not en_android():
             raise
         raise RuntimeError(

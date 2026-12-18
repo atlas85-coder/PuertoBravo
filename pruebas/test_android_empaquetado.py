@@ -46,6 +46,7 @@ def test_staging_copia_solo_tracked_y_crea_destinos_mutables(tmp_path, monkeypat
     raiz = tmp_path / "proyecto"
     (raiz / "juego").mkdir(parents=True)
     (raiz / "juego" / "app.py").write_text("# app\n", encoding="utf-8")
+    (raiz / "juego" / "gestos_pygame.py").write_text("# tacto\n", encoding="utf-8")
     (raiz / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
     (raiz / "android").mkdir()
     (raiz / "android" / "entrada_android.py").write_text("# entrada de prueba\n", encoding="utf-8")
@@ -72,6 +73,7 @@ def test_staging_copia_solo_tracked_y_crea_destinos_mutables(tmp_path, monkeypat
     assert (destino / "data/config").is_dir()
     assert (destino / "data/partidas").is_dir()
     assert (destino / "main.py").read_text(encoding="utf-8") == "# entrada de prueba\n"
+    assert (destino / "juego/gestos_pygame.py").read_text(encoding="utf-8") == "# tacto\n"
     assert manifiesto["archivos_datos_de_serie"] == 1
     assert len(manifiesto["rutas_privadas_excluidas"]) == 3
     with pytest.raises(ValueError):
@@ -127,10 +129,14 @@ def _apk_falsa(
     privado: str = "data/datos/mundo.json",
     adicionales: tuple[str, ...] = (),
     decodificador: bool = True,
+    adaptador_touch: bool = True,
 ) -> None:
     memoria = io.BytesIO()
+    codigo = ["main.py", "puertobravo_main.py", "juego/app.py"]
+    if adaptador_touch:
+        codigo.append("juego/gestos_pygame.py")
     with tarfile.open(fileobj=memoria, mode="w:gz") as tar:
-        for nombre in ("main.py", "puertobravo_main.py", "juego/app.py", privado, *adicionales):
+        for nombre in (*codigo, privado, *adicionales):
             datos = nombre.encode("utf-8")
             info = tarfile.TarInfo(nombre)
             info.size = len(datos)
@@ -149,7 +155,14 @@ def test_inspector_acepta_estructura_sin_datos_privados(tmp_path):
     informe = inspeccionar(apk)
     assert informe["arquitectura"] == "arm64-v8a"
     assert informe["datos_privados_detectados"] == []
-    assert informe["entradas_private_tar"] == 4
+    assert informe["entradas_private_tar"] == 5
+
+
+def test_inspector_rechaza_una_apk_sin_el_adaptador_touch(tmp_path):
+    apk = tmp_path / "anterior-sin-touch.apk"
+    _apk_falsa(apk, adaptador_touch=False)
+    with pytest.raises(ValueError, match="juego/gestos_pygame.py"):
+        inspeccionar(apk)
 
 
 def test_inspector_exige_el_decodificador_flac(tmp_path):

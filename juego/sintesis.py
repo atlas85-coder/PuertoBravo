@@ -9,6 +9,8 @@ import os
 
 import numpy as np
 
+from . import audio_pcm, registro
+from .plataforma import en_android
 from .rutas_audio import abrir as _abrir_audio      # rutas largas de Windows (PR 105)
 
 # Los ayudantes y cada grupo de sonidos están en su módulo (issue 102, 1.8.5); aquí se importan para que todo siga
@@ -1159,7 +1161,6 @@ def _importar_soundfile():
         import soundfile as sf
         return sf
     except (ImportError, OSError):
-        from .plataforma import en_android
         if en_android():
             return None
         raise
@@ -1170,7 +1171,6 @@ def duracion_audio(ruta):
     sf = _importar_soundfile()
     try:
         if sf is None:
-            from . import audio_pcm
             i = audio_pcm.info(ruta)
             return i.frames / float(i.samplerate) if i.samplerate else 0.0
         with _abrir_audio(ruta, "rb") as archivo:
@@ -1201,7 +1201,6 @@ def leer_audio(ruta, mono=True, maximo=None, desde=0.0):
     """
     sf = _importar_soundfile()
     if sf is None:
-        from . import audio_pcm
         d, sr = audio_pcm.leer(ruta, maximo=maximo, desde=desde)
     else:
         with _abrir_audio(ruta, "rb") as archivo, sf.SoundFile(archivo) as f:
@@ -1227,7 +1226,6 @@ def escribir_wav(ruta, datos, sr=SR):
         with _abrir_audio(ruta, "w+b") as archivo:
             sf.write(archivo, np.clip(datos, -1.0, 1.0), sr, subtype="PCM_16")
         return
-    from .plataforma import en_android
     if not en_android():
         raise RuntimeError("soundfile falta; la escritura FLAC/WAV alternativa es sólo para Android")
     if isinstance(ruta, (str, bytes, os.PathLike)) and os.path.splitext(os.fsdecode(ruta))[1].lower() != ".wav":
@@ -1255,7 +1253,6 @@ EXT_AUDIO = (".wav", ".ogg", ".flac", ".mp3")
 
 def _formato_escritura():
     """FLAC con soundfile; WAV PCM real en Android cuando éste no está incluido."""
-    from .plataforma import en_android
     if en_android() and _importar_soundfile() is None:
         return ".wav"
     return FORMATO
@@ -1304,8 +1301,6 @@ def limpiar_formato_anterior(carpeta):
     if not pares:
         return 0
     sf = _importar_soundfile()
-    if sf is None:
-        from . import audio_pcm
     borrados = 0
     for f, nombre in pares:
         viejo_ruta = os.path.join(carpeta, f)
@@ -1357,7 +1352,6 @@ def cargar(mezclador, carpeta, saltar=()):
             errores[nombre] = f"{type(e).__name__}: {e}"
     mezclador.errores_carga = errores
     if errores:
-        from . import registro
         registro.aviso(
             "sonido", "No se pudieron decodificar algunos archivos de sonido",
             cuantos=len(errores),

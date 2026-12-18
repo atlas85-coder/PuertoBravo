@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.2",
-        "numeric_version": "1002403",
+        "version": "0.1.0-android.2-lite.3",
+        "numeric_version": "1002404",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },
@@ -254,10 +254,16 @@ def compilar(
         f"Compilación: python-for-android {P4A_VERSION}, Python {PYTHON_VERSION}, SDL2.\n\n"
         f"{alcance}\n\n"
         "Esto sólo demuestra que el empaquetado terminó. No demuestra que la\n"
-        "variante funcione en Android. La variante incluye decodificación FLAC\n"
-        "(dr_flac), WAV PCM y salida SDL; OGG/MP3, voz/TTS, almacenamiento,\n"
-        "gestos/touch/TalkBack, ciclo de vida, portapapeles y cifrado siguen\n"
-        "pendientes de porte y prueba física. La tabla de gestos no ha cambiado.\n\n"
+        "variante funcione en Android. Incluye decodificación FLAC (dr_flac),\n"
+        "WAV PCM, salida SDL y el adaptador de eventos FINGER*; OGG/MP3, voz/TTS,\n"
+        "almacenamiento, TalkBack, ciclo de vida, portapapeles y cifrado siguen\n"
+        "pendientes. Los gestos tienen pruebas en PC, no validación física.\n\n"
+        "Gestos provisionales: un toque con un dedo pulsa Intro; con dos, Escape;\n"
+        "con tres, F1. Doble toque con un dedo: punto. Deslizar con un dedo usa\n"
+        "las flechas; con dos, páginas y pestañas; con tres, páginas con Control.\n"
+        "Mantener un dedo pulsa Espacio; mantener dos, Mayúsculas. Un arrastre\n"
+        "largo actúa como palanca. El toque simple espera 300 ms para distinguir\n"
+        "el doble toque. La tabla de acciones no ha cambiado.\n\n"
         "Instala la APK sólo en un teléfono de pruebas. Si una excepción de\n"
         "Python impide arrancar, se intentará mostrar un diálogo nativo de SDL;\n"
         "si éste falla, una pantalla desplazable con pygame. Pulsa OK/Cerrar\n"

@@ -6,6 +6,7 @@ radio_usuario se convierte en la emisora «Mi música».
 """
 from .i18n import tr
 from . import rutas
+from .plataforma import en_android
 import math
 import os
 import random
@@ -1023,7 +1024,6 @@ class MusicaAmbiente:
         self._hilo.start()
 
     def _preparar(self):
-        from .plataforma import en_android
         from .sintesis import duracion_audio, escribir_wav
         android = en_android()
         for nombre in sorted(AMBIENTES, key=lambda n: n != "menu"):      # la del menú, la primera: es la que suena nada más arrancar

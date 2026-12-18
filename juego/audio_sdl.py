@@ -8,6 +8,9 @@ import sys
 
 import numpy as np
 
+from . import registro
+from .plataforma import cargar_biblioteca
+
 
 SDL_INIT_AUDIO = 0x00000010
 AUDIO_F32LSB = 0x8120
@@ -31,7 +34,6 @@ _CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_in
 
 
 def _cargar_sdl():
-    from .plataforma import cargar_biblioteca
     sdl = cargar_biblioteca("libSDL2.so")
     sdl.SDL_InitSubSystem.argtypes = [ctypes.c_uint32]
     sdl.SDL_InitSubSystem.restype = ctypes.c_int
@@ -118,6 +120,7 @@ class FlujoSDL:
                 ctypes.memset(stream, 0, tramas * 8)
             if self.error_callback is None:
                 self.error_callback = f"{type(error).__name__}: {error}"
+                registro.aviso("sonido", "Error en el callback de audio SDL", error=self.error_callback)
                 print("PUERTOBRAVO_SDL_AUDIO_ERROR=" + self.error_callback, file=sys.stderr, flush=True)
 
     def start(self):

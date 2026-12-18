@@ -20,6 +20,7 @@ import math
 import pygame
 
 from .gestos_modelo import Gesto
+from .menus import EntradaTexto
 
 
 # Gesto discreto -> (tecla funcional, modificador del evento). Es una transcripción
@@ -56,7 +57,6 @@ class TraductorGestos:
         self._epoch = 0                 # una pantalla puede cambiar durante el despacho
 
     def _es_texto(self):
-        from .menus import EntradaTexto
         pila = getattr(self.app, "pila", ())
         return bool(pila) and isinstance(pila[-1], EntradaTexto)
 
