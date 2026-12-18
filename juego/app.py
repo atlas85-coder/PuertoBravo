@@ -105,7 +105,7 @@ class App:
             from .config import POR_DEFECTO
             self.cfg.v = dict(POR_DEFECTO)
             self.cfg.guardar = lambda: None
-        self.voz = Voz(self.cfg["voz_sapi"], muda=pruebas)
+        self.voz = Voz(self.cfg["voz_sapi"], muda=pruebas, android=en_android())
         self.voz.cfg = self.cfg                             # para la opción del historial
         from . import voces as _voces
         _voces.usar_config(self.cfg)                        # el idioma de las voces grabadas sale de las opciones
@@ -126,6 +126,7 @@ class App:
         self.subtitulo = None                                # (escena, frase): lo que dice la escena abierta, para la ventana (menus.Dialogo, 1.8.4)
         self.teclas = set()
         self.activo = True
+        self.con_foco = True
         self.partida = None
         self.pantalla = None
         self.fuente = None
@@ -491,7 +492,7 @@ class App:
                 self.t_estado = 0.0
                 registro.estado()
         self._recarga_pendiente(dt)                              # el pack de sonidos en el que te has parado (1.8.4)
-        self.voz.paso()                                          # la radio de la policía y el GPS con su propia voz de Windows
+        self.voz.paso()                                          # callbacks TTS y canales de voz de escritorio
         for tarea in list(getattr(self, "tareas_fondo", ())):    # descargas que siguen mientras juegas
             if tarea.paso_fondo():
                 self.tareas_fondo.remove(tarea)
@@ -604,8 +605,16 @@ class App:
                 self._cancelar_gestos()
                 self.teclas.clear()
                 self.con_foco = False
+                voz = getattr(self, "voz", None)
+                foco = getattr(voz, "foco", None)
+                if foco is not None:
+                    foco(False)
             elif ev.type in (pygame.WINDOWFOCUSGAINED,):
                 self.con_foco = True
+                voz = getattr(self, "voz", None)
+                foco = getattr(voz, "foco", None)
+                if foco is not None:
+                    foco(True)
             elif ev.type == pygame.VIDEORESIZE:
                 self._cancelar_gestos()
                 repintar = True
@@ -655,6 +664,13 @@ class App:
             ia.parar_local()
         except Exception:
             pass
+        voz = getattr(self, "voz", None)
+        cerrar_voz = getattr(voz, "cerrar", None)
+        if cerrar_voz is not None:
+            try:
+                cerrar_voz()
+            except Exception:
+                registro.excepcion("app", "No se pudo cerrar la voz al salir")
         self.mez.cerrar()
         pygame.quit()
         if not self.pruebas:

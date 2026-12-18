@@ -54,6 +54,9 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
         with paquete.open("assets/private.tar") as privado:
             with tarfile.open(fileobj=privado, mode="r:gz") as tar:
                 miembros = tar.getmembers()
+        nombres_dex = sorted(n for n in nombres if n == "classes.dex" or (
+            n.startswith("classes") and n.endswith(".dex") and n[7:-4].isdigit()))
+        dex = b"".join(paquete.read(n) for n in nombres_dex)
     rutas = []
     archivos_datos = 0
     bytes_datos = 0
@@ -74,9 +77,18 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
             if prefijos_permitidos is not None and not nombre.startswith(prefijos_permitidos):
                 raise ValueError("Contenido fuera del perfil ligero en private.tar: " + nombre)
         rutas.append(nombre)
-    for requerido in ("main.py", "puertobravo_main.py", "juego/app.py", "juego/gestos_pygame.py"):
+    for requerido in ("main.py", "puertobravo_main.py", "juego/app.py", "juego/gestos_pygame.py",
+                      "juego/voz_android.py", "juego/voz_android_jni.py"):
         if requerido not in rutas and requerido + "c" not in rutas:
             raise ValueError("Falta código en private.tar: " + requerido)
+    if not nombres_dex:
+        raise ValueError("Falta classes.dex en la APK")
+    for descriptor, nombre in (
+        (b"org/puertobravo/ley/PuertoBravoTTS", "PuertoBravoTTS"),
+        (b"org/jnius/NativeInvocationHandler", "NativeInvocationHandler"),
+    ):
+        if descriptor not in dex:
+            raise ValueError(f"Falta {nombre} en classes.dex; el puente TTS no está completo")
     return {
         "apk": apk.name,
         "bytes": apk.stat().st_size,
@@ -87,7 +99,8 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
         "bytes_datos": bytes_datos,
         "arquitectura": "arm64-v8a",
         "datos_privados_detectados": [],
-        "resultado": "Estructura y allowlist correctas; funcionalidad Android no validada",
+        "puentes_dex_detectados": ["PuertoBravoTTS", "NativeInvocationHandler"],
+        "resultado": "Estructura, descriptores DEX y allowlist correctos; funcionalidad Android no validada",
     }
 
 

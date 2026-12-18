@@ -110,7 +110,8 @@ jobs:
       - name: Comprobar el staging y la sintaxis
         shell: bash
         run: |
-          python -m py_compile android/compilar_apk.py android/verificar_apk.py android/entrada_android.py android/huella_cache.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py android/recipes/pb_flac/__init__.py
+          python -m py_compile android/compilar_apk.py android/verificar_apk.py android/entrada_android.py android/huella_cache.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py android/recipes/pb_flac/__init__.py android/recipes/pb_tts/__init__.py
+          python -m py_compile juego/app.py juego/asistente.py juego/menus_opciones.py juego/opciones_voz_android.py juego/voz.py juego/voz_android.py juego/voz_android_jni.py juego/vozgen.py
           python herramientas/preparar_android.py --raiz "$GITHUB_WORKSPACE" --destino "$GITHUB_WORKSPACE/build/staging-check" --perfil ligero
           python - <<'PY'
           import json

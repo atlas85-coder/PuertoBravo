@@ -29,7 +29,7 @@ BUILD_TOOLS_VERSION = "35.0.0"
 JAVA_VERSION = "17"
 ARCH = "arm64-v8a"
 BOOTSTRAP = "sdl2"
-REQUISITOS = "python3,sdl2,pygame_ce,numpy,pb_flac"
+REQUISITOS = "python3,sdl2,pygame_ce,numpy,pb_flac,pb_tts"
 PERFILES = {
     "completo": {
         "nombre": NOMBRE,
@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.3",
-        "numeric_version": "1002404",
+        "version": "0.1.0-android.2-lite.4",
+        "numeric_version": "1002405",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },
@@ -255,9 +255,11 @@ def compilar(
         f"{alcance}\n\n"
         "Esto sólo demuestra que el empaquetado terminó. No demuestra que la\n"
         "variante funcione en Android. Incluye decodificación FLAC (dr_flac),\n"
-        "WAV PCM, salida SDL y el adaptador de eventos FINGER*; OGG/MP3, voz/TTS,\n"
-        "almacenamiento, TalkBack, ciclo de vida, portapapeles y cifrado siguen\n"
-        "pendientes. Los gestos tienen pruebas en PC, no validación física.\n\n"
+        "WAV PCM, salida SDL, el adaptador FINGER* y TextToSpeech Android con\n"
+        "cola por IDs, foco y ciclo de vida. TTS tiene pruebas con motor falso en\n"
+        "PC, pero necesita compilación y validación física. OGG/MP3, generación\n"
+        "local de voces, almacenamiento, TalkBack, portapapeles y cifrado siguen\n"
+        "pendientes. Los gestos tampoco tienen validación física.\n\n"
         "Gestos provisionales: un toque con un dedo pulsa Intro; con dos, Escape;\n"
         "con tres, F1. Doble toque con un dedo: punto. Deslizar con un dedo usa\n"
         "las flechas; con dos, páginas y pestañas; con tres, páginas con Control.\n"

@@ -5,6 +5,7 @@ import time
 from collections import deque
 
 from . import formato, genero, palabras, registro
+from .plataforma import en_android
 
 # Mientras repasas el historial, los mensajes que llegan no te llevan al final: si no, con el GPS o los partes del día
 # hablando, Re Pág se quedaba siempre en el mismo mensaje. Se deja de repasar al llegar al último o tras este rato quieto.
@@ -160,7 +161,7 @@ def resumir(texto, entero=None):
 
 
 class Voz:
-    def __init__(self, sapi=False, muda=False):
+    def __init__(self, sapi=False, muda=False, android=None):
         self.historial = deque(maxlen=300)
         self.cursor = 0
         self.repaso_t = -1e9         # cuándo se pulsó por última vez Re Pág o Av Pág
@@ -169,6 +170,7 @@ class Voz:
         self.mensajes = deque(maxlen=100)
         self.cursor_msj = 0
         self.muda = muda
+        self.android = en_android() if android is None else bool(android)
         self.salida = None
         self.registro = []          # usado por las pruebas
         self.al_hablar = None       # función(texto): el juego baja el ambiente mientras se habla
@@ -181,6 +183,17 @@ class Voz:
             self._iniciar(sapi)
 
     def _iniciar(self, sapi):
+        if self.android:
+            try:
+                from .voz_android import crear_salida
+                self.salida = crear_salida()
+                self.sapi = True       # voz propia de Android, no SAPI de escritorio
+                self.ajustar_sapi(*self._ajustes)
+            except Exception:
+                registro.excepcion("voz", "No se pudo abrir TextToSpeech de Android")
+                self.salida = None
+                self.sapi = True       # no intentar canales SAPI ni accessible_output2
+            return
         try:
             if sapi:
                 from accessible_output2.outputs.sapi5 import SAPI5
@@ -208,6 +221,9 @@ class Voz:
     def cambiar(self, sapi):
         self.callar()                    # que la voz de antes no se quede a media frase con su hilo de sonido en marcha
         self.callar_canales()
+        if self.android:
+            self.ajustar_sapi(*self._ajustes)
+            return                       # en Android no se selecciona SAPI ni un lector de escritorio
         self._iniciar(sapi)
 
     def canal_aparte(self, canal):
@@ -215,7 +231,7 @@ class Voz:
         el juego habla con un lector de pantalla (con la voz de Windows de siempre, todo sigue por ella, sin dos voces de
         Windows a la vez)."""
         cfg = getattr(self, "cfg", None)
-        if not canal or cfg is None or self.sapi or self.salida is None:
+        if not canal or cfg is None or self.sapi or self.android or self.salida is None:
             return None
         try:
             if cfg["voz_canal_" + canal] != "windows":
@@ -230,7 +246,13 @@ class Voz:
         return c
 
     def paso(self):
-        """En cada fotograma: cada canal aparte dice su siguiente aviso cuando acaba el anterior."""
+        """Procesa callbacks Android y hace avanzar los canales de escritorio."""
+        if self.android:
+            self.configurar_fondo()
+        if self.android and self.salida is not None:
+            paso = getattr(self.salida, "paso", None)
+            if paso is not None:
+                paso()
         for c in self.canales.values():
             c.avanzar()
 
@@ -239,10 +261,21 @@ class Voz:
             c.callar()
 
     def ajustar_sapi(self, velocidad, tono, volumen):
-        """Velocidad, tono y volumen de la voz de Windows. Con un lector de pantalla no hace nada: eso se ajusta en el lector."""
+        """Aplica los ajustes propios; en Android los convierte a sus escalas."""
         self._ajustes = (velocidad, tono, volumen)
         s = self.salida
         if not self.sapi or s is None or self.muda:
+            return
+        if self.android:
+            ajustes = ((getattr(s, "set_rate", None), 2.0 ** (max(-10, min(10, int(velocidad))) / 10.0)),
+                       (getattr(s, "set_pitch", None), 2.0 ** (max(-10, min(10, int(tono))) / 10.0)),
+                       (getattr(s, "set_volume", None), max(0, min(100, int(volumen))) / 100.0))
+            for poner, valor in ajustes:
+                try:
+                    if poner is not None:
+                        poner(valor)
+                except Exception:
+                    _anotar("ajuste_android", "TextToSpeech no acepta su velocidad, tono o volumen")
             return
         for poner, valor, minimo, maximo in ((getattr(s, "set_rate", None), velocidad, -10, 10), (getattr(s, "set_pitch", None), tono, -10, 10),
                                              (getattr(s, "set_volume", None), volumen, 0, 100)):
@@ -258,6 +291,8 @@ class Voz:
         Con poco detalle se quitan las instrucciones, pero nunca lo que va en `entero` (el nombre de una opción)."""
         if not texto:
             return
+        if self.android:
+            self.configurar_fondo()
         texto = _pulir(texto)
         if self.detalle == "poco":
             texto = resumir(texto, _pulir(entero) if entero else None)
@@ -305,9 +340,18 @@ class Voz:
                 pass
 
     def hablando(self):
-        """¿Sigue hablando la voz de Windows? True o False. None si no se puede saber: con un lector de pantalla, el juego
-        no sabe cuándo acaba de hablar (las escenas seguidas le dan el rato de leer la frase, menus.Dialogo)."""
-        if self.muda or not self.sapi or self.salida is None:
+        """True/False si la salida propia lo sabe; None con lector o estado ilegible."""
+        if self.muda or not self.sapi:
+            return None
+        if self.android:
+            if self.salida is None:
+                return False                  # no dejar una escena seguida esperando a un motor que no existe
+            try:
+                return self.salida.hablando()
+            except Exception:
+                registro.excepcion("voz", "No se pudo consultar el estado de TextToSpeech")
+                return None
+        if self.salida is None:
             return None
         try:
             return int(self.salida.object.Status.RunningState) == 2         # 1, ha acabado; 2, está hablando (SAPI)
@@ -323,6 +367,50 @@ class Voz:
                     self.salida.speak("", interrupt=True)
             except Exception:
                 pass
+
+    def configurar_fondo(self):
+        """Traslada «callar_sin_foco» a la salida Android, sin afectar a escritorio."""
+        if not self.android:
+            return
+        cfg = getattr(self, "cfg", None)
+        metodo = getattr(self.salida, "configurar_fondo", None)
+        if cfg is None or metodo is None:
+            return
+        try:
+            callar = cfg["callar_sin_foco"]
+        except (KeyError, TypeError):
+            callar = True
+        try:
+            metodo(not callar)
+        except Exception:
+            registro.excepcion("voz", "No se pudo aplicar la opción de voz en segundo plano")
+
+    def foco(self, presente):
+        """Notifica foco de ventana sólo a salidas que lo necesitan (Android TTS)."""
+        if not self.android:
+            return
+        self.configurar_fondo()
+        metodo = getattr(self.salida, "foco", None)
+        if metodo is None:
+            return
+        try:
+            metodo(presente)
+        except Exception:
+            registro.excepcion("voz", "No se pudo aplicar el foco de la salida de voz")
+
+    def cerrar(self):
+        """Libera una salida con ciclo de vida propio; las de escritorio no cambian."""
+        if not self.android:
+            return
+        metodo = getattr(self.salida, "cerrar", None)
+        if metodo is None:
+            return
+        try:
+            metodo()
+        except Exception:
+            registro.excepcion("voz", "No se pudo cerrar la salida de voz")
+        if self.android:
+            self.salida = None
 
     def _guardar(self, texto):
         """Un mensaje al historial. Con la opción de seguir al final (la de siempre), el repaso salta a él; si no, y

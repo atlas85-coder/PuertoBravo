@@ -130,11 +130,16 @@ def _apk_falsa(
     adicionales: tuple[str, ...] = (),
     decodificador: bool = True,
     adaptador_touch: bool = True,
+    tts: bool = True,
+    puente_java: bool = True,
+    proxy_jni: bool = True,
 ) -> None:
     memoria = io.BytesIO()
     codigo = ["main.py", "puertobravo_main.py", "juego/app.py"]
     if adaptador_touch:
         codigo.append("juego/gestos_pygame.py")
+    if tts:
+        codigo.extend(("juego/voz_android.py", "juego/voz_android_jni.py"))
     with tarfile.open(fileobj=memoria, mode="w:gz") as tar:
         for nombre in (*codigo, privado, *adicionales):
             datos = nombre.encode("utf-8")
@@ -147,6 +152,12 @@ def _apk_falsa(
         if decodificador:
             apk.writestr("lib/arm64-v8a/libpb_flac.so", b"FLAC")
         apk.writestr("lib/arm64-v8a/libmain.so", b"main")
+        dex = b"dex-sintetico\n"
+        if tts and puente_java:
+            dex += b"Lorg/puertobravo/ley/PuertoBravoTTS;"
+        if proxy_jni:
+            dex += b"Lorg/jnius/NativeInvocationHandler;"
+        apk.writestr("classes.dex", dex)
 
 
 def test_inspector_acepta_estructura_sin_datos_privados(tmp_path):
@@ -155,13 +166,34 @@ def test_inspector_acepta_estructura_sin_datos_privados(tmp_path):
     informe = inspeccionar(apk)
     assert informe["arquitectura"] == "arm64-v8a"
     assert informe["datos_privados_detectados"] == []
-    assert informe["entradas_private_tar"] == 5
+    assert informe["entradas_private_tar"] == 7
 
 
 def test_inspector_rechaza_una_apk_sin_el_adaptador_touch(tmp_path):
     apk = tmp_path / "anterior-sin-touch.apk"
     _apk_falsa(apk, adaptador_touch=False)
     with pytest.raises(ValueError, match="juego/gestos_pygame.py"):
+        inspeccionar(apk)
+
+
+def test_inspector_rechaza_una_apk_sin_el_modulo_tts(tmp_path):
+    apk = tmp_path / "anterior-sin-tts.apk"
+    _apk_falsa(apk, tts=False)
+    with pytest.raises(ValueError, match="juego/voz_android.py"):
+        inspeccionar(apk)
+
+
+def test_inspector_rechaza_una_apk_sin_la_clase_java_tts(tmp_path):
+    apk = tmp_path / "sin-clase-tts.apk"
+    _apk_falsa(apk, puente_java=False)
+    with pytest.raises(ValueError, match="PuertoBravoTTS"):
+        inspeccionar(apk)
+
+
+def test_inspector_rechaza_una_apk_sin_el_proxy_de_pyjnius(tmp_path):
+    apk = tmp_path / "sin-proxy-jni.apk"
+    _apk_falsa(apk, proxy_jni=False)
+    with pytest.raises(ValueError, match="NativeInvocationHandler"):
         inspeccionar(apk)
 
 

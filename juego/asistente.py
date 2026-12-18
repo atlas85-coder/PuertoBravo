@@ -17,9 +17,10 @@ import datetime
 import json
 import os
 
-from . import accesibilidad, opciones_serie, rutas
+from . import accesibilidad, opciones_serie, rutas, opciones_voz_android
 from .config import PRIVADAS      # lo que no es una preferencia: no sale en «Lo que has cambiado», ni se exporta ni se importa
 from .menus import Menu, Opcion
+from .plataforma import en_android
 from . import registro
 
 PASOS = 5
@@ -170,6 +171,9 @@ class Asistente:
     # ------------------------------------------------------------------ 2: la voz
     def paso_voz(self):
         cfg, app = self.cfg, self.app
+        if en_android():
+            self._paso_voz_android()
+            return
 
         def sapi(d):
             cfg["voz_sapi"] = not cfg["voz_sapi"]
@@ -195,6 +199,27 @@ class Asistente:
                 lista.insert(1, Opcion(lambda: tr("Velocidad de la voz de Windows") + ": " + str(cfg["voz_velocidad"]), ajuste=vel,
                                        ayuda=tr("De menos diez a diez, con las flechas izquierda y derecha.")))
             return lista + [self._seguir(self.paso_auriculares), self._salir_op()]
+        self._abrir(MenuPaso(self, self._titulo(2, tr("la voz")), ops, intro=tr("Cambia cada opción con las flechas izquierda y derecha")))
+
+    def _paso_voz_android(self):
+        """Voz del teléfono en el asistente, sin ofrecer SAPI ni canales Windows."""
+        cfg, app = self.cfg, self.app
+
+        def vel(d):
+            cfg["voz_velocidad"] = max(-10, min(10, cfg["voz_velocidad"] + d))
+            app.aplicar_volumenes()
+            app.decir(str(cfg["voz_velocidad"]), True)
+
+        def detalle(d):
+            ops = ["poco", "normal", "mucho"]
+            actual = cfg["detalle_voz"] if cfg["detalle_voz"] in ops else "normal"
+            cfg["detalle_voz"] = ops[(ops.index(actual) + d) % len(ops)]
+
+        def ops():
+            return opciones_voz_android.entradas_asistente(app, vel, detalle) + [
+                self._seguir(self.paso_auriculares), self._salir_op(),
+            ]
+
         self._abrir(MenuPaso(self, self._titulo(2, tr("la voz")), ops, intro=tr("Cambia cada opción con las flechas izquierda y derecha")))
 
     # ------------------------------------------------------------------ 3: los auriculares

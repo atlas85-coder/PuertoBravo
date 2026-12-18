@@ -156,7 +156,7 @@ def test_ogg_informa_de_la_limitacion_en_vez_de_quedar_mudo(activar_sin_soundfil
 def test_generar_ogg_tambien_informa_de_la_limitacion(activar_sin_soundfile, tmp_path):
     from juego import vozgen
     activar_sin_soundfile()
-    with pytest.raises(RuntimeError, match="OGG Vorbis no está incluido.*voz/TTS"):
+    with pytest.raises(RuntimeError, match="OGG Vorbis no está incluido.*generación local de voces"):
         vozgen.escribir_ogg(tmp_path / "voz.ogg", np.zeros(8, dtype=np.float32), 44100)
 
 

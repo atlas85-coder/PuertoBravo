@@ -452,3 +452,7 @@ El reporte de que la pantalla y el audio abren pero los gestos no responden señ
 - La APK ligera se identifica como `0.1.0-android.2-lite.3`, `numeric_version=1002404`. Su LEEME incluye el mapa provisional y repite que no está validada. El staging copia `juego/gestos_pygame.py`; existe una comprobación sintética de esa inclusión y el inspector de la APK la exige, de modo que una APK anterior sin adaptador queda rechazada como incompleta para esta corrección.
 
 Siguen abiertas la prueba en teléfono, TalkBack/lectores, la cancelación nativa `ACTION_CANCEL`, suspensión/rotación real y la matriz `basico_jugable`. Oír música no demuestra por sí sola que se esté probando otra APK: si el perfil `ligero` no incluye archivos, `MusicaAmbiente._preparar()` registra `componer_ambiente()` en memoria como `musica_<situacion>_base`. Para validar el toque sí hay que identificar la versión instalada y conservar su logcat; ninguna compilación anterior valida este adaptador.
+
+## 11. Continuación local de TextToSpeech — 2026-12-17
+
+La integración TTS posterior está descrita en [`portabilidad_android_tts.md`](portabilidad_android_tts.md). Añade motor Java, proxy PyJNIus, cola por ID, foco/ciclo de vida y opciones Android, con pruebas de host; no hay compilación ni validación física. El compilador prepara ahora `lite.4`/`1002405`, identidad que sustituye a la del apartado 10 sólo cuando se compile una APK nueva. Este cambio local no convierte en válidas las APK `lite.3` ni cierra la matriz `basico_jugable`.

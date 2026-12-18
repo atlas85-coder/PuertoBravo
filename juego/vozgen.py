@@ -90,8 +90,8 @@ def escribir_ogg(ruta, pcm, sr):
         if not en_android():
             raise
         raise RuntimeError(
-            "OGG Vorbis no está incluido en la APK ligera; la generación de voz/TTS "
-            "sigue pendiente. Usa FLAC o WAV PCM para los demás sonidos."
+            "OGG Vorbis no está incluido en la APK ligera; la generación local de "
+            "voces sigue pendiente. Usa FLAC o WAV PCM para los demás sonidos."
         ) from error
     canales = 1 if getattr(pcm, "ndim", 1) == 1 else pcm.shape[1]
     with _abrir_audio(ruta, "w+b") as archivo, sf.SoundFile(archivo, "w", samplerate=sr, channels=canales, format="OGG", subtype="VORBIS") as f:
