@@ -442,6 +442,14 @@ class Mando:
         self._de_combo = set()               # botones pulsados como segunda función: no cuentan como la primera hasta soltarlos
         self.t_rep = 0.0
         self.rep_tecla = None
+        # Una fuente funcional externa (por ejemplo, un arrastre ya reconocido) puede
+        # usar la palanca izquierda sin fingir que hay un mando físico conectado.
+        self._virtual_activo = False
+        self._virtual_ejes = {"lx": 0.0, "ly": 0.0}
+        self._virtual_mis_teclas = set()
+        self._virtual_flick = {}
+        self._virtual_rep_tecla = None
+        self._virtual_t_rep = 0.0
         self.mapa = {c: dict(m) for c, m in POR_DEFECTO.items()}
         self._cargar_mapa()
         _ACTUAL[0] = self
@@ -665,9 +673,14 @@ class Mando:
             return "menu"
         return "pantalla"
 
-    def _tecla(self, key, mod=0):
+    def tecla_funcional(self, key, mod=0, mantener=False):
+        """Despacha una tecla ya funcional, sin reaplicar el mapa físico; `mantener` la deja en `app.teclas`."""
         self.app.evento_tecla(_Ev(key, mod))
-        self.app.teclas.discard(key)
+        if not mantener:
+            self.app.teclas.discard(key)
+
+    def _tecla(self, key, mod=0):
+        self.tecla_funcional(key, mod)
 
     # ------------------------------------------------------------------ eventos
     def evento(self, ev):
@@ -754,23 +767,62 @@ class Mando:
             self.app.teclas.discard(key)
 
     # ------------------------------------------------------------- por fotograma
-    def _toque(self, clave, valor, tecla_neg, tecla_pos, umbral=0.6):
+    def _toque(self, clave, valor, tecla_neg, tecla_pos, umbral=0.6, flick=None):
         """Convierte un movimiento de palanca en una sola pulsación (hasta que vuelve al centro)."""
-        est = self.flick.get(clave, 0)
+        flick = self.flick if flick is None else flick
+        est = flick.get(clave, 0)
         nuevo = -1 if valor <= -umbral else 1 if valor >= umbral else 0 if abs(valor) < 0.3 else est
         if nuevo != est:
-            self.flick[clave] = nuevo
+            flick[clave] = nuevo
             if nuevo:
                 self._tecla(tecla_neg if nuevo < 0 else tecla_pos)
             return nuevo
         return 0
 
-    def actualizar(self, dt):
-        if not self.conectado:
+    def palanca_virtual(self, x, y, activa=True):
+        """Aporta la palanca izquierda de una entrada funcional externa; `y` positivo es arriba.
+
+        No cambia `conectado` ni toca los ejes del mando físico. `actualizar()` aplica después
+        exactamente la misma lógica contextual que a la palanca izquierda real.
+        """
+        x, y = float(x), float(y)
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError("La palanca virtual exige coordenadas finitas")
+        if not activa:
+            self.soltar_palanca_virtual()
             return
+        self._virtual_activo = True
+        self._virtual_ejes["lx"] = max(-1.0, min(1.0, x))
+        self._virtual_ejes["ly"] = max(-1.0, min(1.0, -y))
+
+    def soltar_palanca_virtual(self):
+        """Retira las teclas de la fuente virtual sin soltar las del mando físico."""
+        for k in self._virtual_mis_teclas - self.mis_teclas:
+            self.app.teclas.discard(k)
+        self._virtual_mis_teclas.clear()
+        self._virtual_flick.clear()
+        self._virtual_rep_tecla = None
+        self._virtual_t_rep = 0.0
+        self._virtual_activo = False
+        self._virtual_ejes["lx"] = self._virtual_ejes["ly"] = 0.0
+
+    def actualizar(self, dt):
+        if self.conectado:
+            self.mis_teclas, self.flick, self.rep_tecla, self.t_rep = self._actualizar_fuente(
+                dt, self.ejes, self.pulsados, self.mis_teclas, self.flick, self.rep_tecla, self.t_rep,
+                self._virtual_mis_teclas, True)
+        if self._virtual_activo:
+            (self._virtual_mis_teclas, self._virtual_flick, self._virtual_rep_tecla,
+             self._virtual_t_rep) = self._actualizar_fuente(
+                dt, self._virtual_ejes, (), self._virtual_mis_teclas, self._virtual_flick,
+                self._virtual_rep_tecla, self._virtual_t_rep, self.mis_teclas, False)
+
+    def _actualizar_fuente(self, dt, ejes, pulsados, mis_teclas, flick, rep_tecla, t_rep, otras_teclas, completo):
+        """Núcleo común de `actualizar`: una palanca real o virtual, con estado independiente."""
         app = self.app
         ctx = self.contexto()
-        lx, ly, rx, ry = self.ejes["lx"], -self.ejes["ly"], self.ejes["rx"], -self.ejes["ry"]     # arriba positivo
+        lx, ly = ejes["lx"], -ejes["ly"]                         # arriba positivo
+        rx, ry = (ejes["rx"], -ejes["ry"]) if completo else (0.0, 0.0)
         quiero = set()
         if ctx in ("menu", "pantalla"):
             # palanca izquierda como cruceta, con repetición al mantenerla
@@ -780,15 +832,15 @@ class Mando:
             elif abs(lx) >= 0.6:
                 d = K.K_RIGHT if lx > 0 else K.K_LEFT
             if d is None:
-                self.rep_tecla = None
-            elif d != self.rep_tecla:
-                self.rep_tecla = d
-                self.t_rep = 0.45
+                rep_tecla = None
+            elif d != rep_tecla:
+                rep_tecla = d
+                t_rep = 0.45
                 self._tecla(d)
             else:
-                self.t_rep -= dt
-                if self.t_rep <= 0 and d in (K.K_UP, K.K_DOWN):
-                    self.t_rep = 0.14
+                t_rep -= dt
+                if t_rep <= 0 and d in (K.K_UP, K.K_DOWN):
+                    t_rep = 0.14
                     self._tecla(d)
         elif ctx == "pie":
             p = app.pila[-1]
@@ -810,52 +862,55 @@ class Mando:
                     quiero.add(K.K_UP)
                 elif ly <= -self.ZONA:
                     quiero.add(K.K_DOWN)
-                self._toque("giro", lx, K.K_LEFT, K.K_RIGHT)
+                self._toque("giro", lx, K.K_LEFT, K.K_RIGHT, flick=flick)
             if mag >= 0.92:
                 quiero.add(K.K_LSHIFT)
-            # palanca derecha: escáner direccional
-            if abs(ry) >= abs(rx):
-                self._toque("ry", ry, K.K_s, K.K_w)
-                self._toque("rx", 0.0, K.K_a, K.K_d)
-            else:
-                self._toque("rx", rx, K.K_a, K.K_d)
-                self._toque("ry", 0.0, K.K_s, K.K_w)
+            if completo:
+                # palanca derecha: escáner direccional
+                if abs(ry) >= abs(rx):
+                    self._toque("ry", ry, K.K_s, K.K_w, flick=flick)
+                    self._toque("rx", 0.0, K.K_a, K.K_d, flick=flick)
+                else:
+                    self._toque("rx", rx, K.K_a, K.K_d, flick=flick)
+                    self._toque("ry", 0.0, K.K_s, K.K_w, flick=flick)
         elif ctx == "coche":
             p = app.pila[-1]
             if p.modo_asistido():
-                self._toque("lx", lx, K.K_LEFT, K.K_RIGHT)
+                self._toque("lx", lx, K.K_LEFT, K.K_RIGHT, flick=flick)
             else:
                 if lx <= -self.ZONA:
                     quiero.add(K.K_LEFT)
                 elif lx >= self.ZONA:
                     quiero.add(K.K_RIGHT)
-            if rx <= -0.5:
-                quiero.add(K.K_a)
-            elif rx >= 0.5:
-                quiero.add(K.K_d)
-            if abs(ry) > abs(rx):
-                n = self._toque("vry", ry, K.K_p, K.K_r)
+            if completo:
+                if rx <= -0.5:
+                    quiero.add(K.K_a)
+                elif rx >= 0.5:
+                    quiero.add(K.K_d)
+                if abs(ry) > abs(rx):
+                    self._toque("vry", ry, K.K_p, K.K_r, flick=flick)
             # palanca izquierda arriba, de un toque: el nitro (issue 58)
-            est = self.flick.get("nitro", 0)
+            est = flick.get("nitro", 0)
             nuevo = 1 if ly >= 0.8 and ly > abs(lx) else 0 if ly < 0.3 else est
             if nuevo != est:
-                self.flick["nitro"] = nuevo
+                flick["nitro"] = nuevo
                 if nuevo:
                     self._tecla(K.K_s)
         # botones que se mantienen (acelerar, frenar, disparar...)
-        if ctx in ("pie", "coche"):
-            for b in self.pulsados:
+        if completo and ctx in ("pie", "coche"):
+            for b in pulsados:
                 if b in self._de_combo or (b == COMBINAR and self._combinar_pendiente):
                     continue
                 accion = self.mapa[ctx].get(b, "nada")
                 _, key, mod, mantener = ACCIONES[accion]
                 if mantener and key is not None:
                     quiero.add(key)
-        for k in self.mis_teclas - quiero:
-            app.teclas.discard(k)
+        for k in mis_teclas - quiero:
+            if k not in otras_teclas:
+                app.teclas.discard(k)
         for k in quiero:
             app.teclas.add(k)
-        self.mis_teclas = quiero
+        return quiero, flick, rep_tecla, t_rep
 
     # -------------------------------------------------------------------- ayuda
     def lineas_ayuda(self, contextos=("pie", "coche", "menu")):

@@ -1,0 +1,121 @@
+name: Compilar APK Android de diagnóstico
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/f7aa50c4-puertobravo
+    paths:
+      - .github/workflows/compilar-apk.yml
+      - android/**
+      - herramientas/preparar_android.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: puertobravo-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Obtener la rama que se va a compilar
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preparar Python para las herramientas
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - name: Instalar plataforma, build-tools y NDK
+        shell: bash
+        run: |
+          set -eu
+          SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK_MANAGER" ]; then
+            SDK_MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+          fi
+          if [ -z "$SDK_MANAGER" ] || [ ! -x "$SDK_MANAGER" ]; then
+            echo "No se encontró sdkmanager en ANDROID_HOME=$ANDROID_HOME" >&2
+            exit 1
+          fi
+          yes | "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Instalar python-for-android fijado
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install 'python-for-android==2026.5.9'
+          p4a --version
+          java -version
+          "$ANDROID_HOME/ndk/28.2.13676358/ndk-build" --version | head -1
+
+      - name: Comprobar el staging y la sintaxis
+        shell: bash
+        run: |
+          python -m py_compile android/compilar_apk.py android/verificar_apk.py herramientas/preparar_android.py android/recipes/pygame_ce/__init__.py
+          python herramientas/preparar_android.py --raiz "$GITHUB_WORKSPACE" --destino "$GITHUB_WORKSPACE/build/staging-check"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('build/staging-check/ANDROID_STAGING.json')
+          d = json.loads(p.read_text(encoding='utf-8'))
+          assert d['archivos_datos_de_serie'] > 0
+          assert not any(x.startswith(('data/config/', 'data/partidas/', 'data/voces/propias/', 'data/radio/mi_musica/')) for x in d['datos_de_serie'])
+          print(f"Datos de serie: {d['archivos_datos_de_serie']} archivos, {d['bytes_datos_de_serie']} bytes")
+          PY
+
+      - name: Compilar APK arm64
+        shell: bash
+        run: |
+          set -o pipefail
+          python android/compilar_apk.py 2>&1 | tee build/apk-build.log
+
+      - name: Verificar estructura, firma y contenido privado
+        shell: bash
+        run: |
+          python android/verificar_apk.py build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk --json build/outputs/verificacion-apk.json
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging build/outputs/PuertoBravo-NO_VALIDADO-arm64.apk | head -20
+
+      - name: Publicar artefacto de diagnóstico
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PuertoBravo-NO_VALIDADO-arm64-${{ github.run_number }}
+          path: build/outputs/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Conservar el log de un fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PuertoBravo-build-fallido-${{ github.run_number }}
+          path: |
+            build/apk-build.log
+            build/staging-check/ANDROID_STAGING.json
+          if-no-files-found: ignore
+          retention-days: 7

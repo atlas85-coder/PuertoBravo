@@ -9,6 +9,7 @@ from . import NOMBRE, VERSION, rutas
 from . import menus_juego, mundo, opciones_propias, packs, registro, sintesis
 from .audio import Mezclador
 from .config import Config
+from .gestos_entrada import TraductorGestos
 from .mando import Mando
 from .musica import MusicaAmbiente, Radio
 from .voz import Voz
@@ -170,6 +171,7 @@ class App:
             registro.aviso("mods", "Error en un mod: " + str(e))
         self.reloj = pygame.time.Clock()
         self.mando = Mando(self)
+        self.gestos = TraductorGestos(self)
         self.t_estado = 0.0
         self.lentos = 0
         if registro.activo():
@@ -291,6 +293,7 @@ class App:
         return d
 
     def abrir(self, pantalla):
+        self._cancelar_gestos()
         registro.pantalla("abre", pantalla)
         self.pila.append(pantalla)
         self.teclas.clear()
@@ -303,6 +306,7 @@ class App:
             pantalla = self.pila[-1]
         if pantalla not in self.pila:
             return
+        self._cancelar_gestos()
         era_cima = self.pila[-1] is pantalla
         registro.pantalla("cierra", pantalla)
         self.pila.remove(pantalla)
@@ -319,6 +323,7 @@ class App:
     def empezar_partida(self, guardado, personaje=None, avisar=True):
         """Empieza una partida nueva o sigue una guardada. Con avisar=False (al cambiar de protagonista, 1.8.3) no suena
         «guardado» ni se dice «Partida cargada»: no se ha leído ni escrito nada en disco, y quien llama cuenta lo que pasa."""
+        self._cancelar_gestos()
         from .partida import Partida, PartidaMasNueva, migrar
         if guardado:
             try:
@@ -365,6 +370,7 @@ class App:
         self.partida.al_entrar()
 
     def volver_al_menu(self):
+        self._cancelar_gestos()
         registro.info("partida", "Vuelta al menú principal")
         from . import vozgen
         vozgen.generador.detener()
@@ -378,6 +384,7 @@ class App:
         menus_juego.principal(self)
 
     def salir(self):
+        self._cancelar_gestos()
         self.activo = False
 
     # ------------------------------------------------------------------ bucle
@@ -432,6 +439,22 @@ class App:
         con un método de entrada, la letra llega solo así, y no con la pulsación: antes el cuadro de texto se quedaba vacío."""
         if self.pila and hasattr(self.pila[-1], "texto_tecleado"):
             self.pila[-1].texto_tecleado(texto)
+
+    def _cancelar_gestos(self):
+        traductor = getattr(self, "gestos", None)
+        if traductor is not None:
+            traductor.cancelar()
+
+    def atender_gesto(self, gesto):
+        """Entrega un gesto semántico ya reconocido; no captura coordenadas ni tiempos.
+
+        Devuelve si el traductor lo consumió. TEXTINPUT sigue llegando por `atender()` y
+        `evento_texto()`, también cuando la pantalla superior es `EntradaTexto`.
+        """
+        traductor = getattr(self, "gestos", None)
+        if traductor is None:
+            traductor = self.gestos = TraductorGestos(self)
+        return traductor.atender(gesto)
 
     def paso(self, dt):
         if registro.activo():
@@ -536,6 +559,7 @@ class App:
             if self.mando.evento(ev):
                 continue
             if ev.type == pygame.QUIT:
+                self._cancelar_gestos()
                 self.activo = False
             elif ev.type == pygame.KEYDOWN:
                 self.evento_tecla(ev)
@@ -547,6 +571,7 @@ class App:
                     from . import teclado
                     self.teclas.discard(teclado.traducir(self.cfg, ev.key))
             elif ev.type in (pygame.WINDOWFOCUSLOST,):
+                self._cancelar_gestos()
                 self.teclas.clear()
                 self.con_foco = False
             elif ev.type in (pygame.WINDOWFOCUSGAINED,):
@@ -575,6 +600,7 @@ class App:
             pygame.time.wait(9000)
 
     def cerrar_todo(self):
+        self._cancelar_gestos()
         try:
             if self.partida:
                 self.partida.sv_salir()                  # en un servidor: guardar y despedirse
