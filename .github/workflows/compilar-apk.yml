@@ -23,24 +23,24 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Obtener la rama que se va a compilar
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Preparar Python para las herramientas
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
 
       - name: Preparar Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Preparar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
           accept-android-sdk-licenses: true
@@ -48,19 +48,26 @@ jobs:
       - name: Instalar plataforma, build-tools y NDK
         shell: bash
         run: |
-          set -eu
-          SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDK_MANAGER" ]; then
-            SDK_MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
-          fi
-          if [ -z "$SDK_MANAGER" ] || [ ! -x "$SDK_MANAGER" ]; then
-            echo "No se encontró sdkmanager en ANDROID_HOME=$ANDROID_HOME" >&2
-            exit 1
-          fi
-          yes | "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
-          "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
-          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          set -o pipefail
+          mkdir -p build
+          {
+            set -eux
+            SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDK_MANAGER" ]; then
+              SDK_MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+            fi
+            if [ -z "$SDK_MANAGER" ] || [ ! -x "$SDK_MANAGER" ]; then
+              echo "No se encontró sdkmanager en ANDROID_HOME=$ANDROID_HOME" >&2
+              exit 1
+            fi
+            "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" --licenses < <(printf 'y\n%.0s' {1..20})
+            for PACKAGE in "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"; do
+              echo "Instalando paquete SDK: $PACKAGE"
+              "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" "$PACKAGE"
+            done
+            echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+            echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          } 2>&1 | tee build/sdk-install.log
 
       - name: Instalar python-for-android fijado
         shell: bash
@@ -101,7 +108,7 @@ jobs:
 
       - name: Publicar artefacto de diagnóstico
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PuertoBravo-NO_VALIDADO-arm64-${{ github.run_number }}
           path: build/outputs/
@@ -111,10 +118,11 @@ jobs:
 
       - name: Conservar el log de un fallo
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PuertoBravo-build-fallido-${{ github.run_number }}
           path: |
+            build/sdk-install.log
             build/apk-build.log
             build/staging-check/ANDROID_STAGING.json
           if-no-files-found: ignore
