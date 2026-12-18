@@ -126,30 +126,40 @@ jobs:
           print(f"Diagnóstico: {len(lineas)} líneas en {ruta}; se muestran las últimas 80.")
           for linea in lineas[-80:]:
               print(linea[:1200])
-          patron = re.compile(
-              r"error|failed|failure|fatal|traceback|exception|no such|not found|"
+          def indices_con_contexto(patron):
+              indices = set()
+              for i, linea in enumerate(lineas):
+                  if patron.search(linea):
+                      indices.update(range(max(0, i - 1), min(len(lineas), i + 2)))
+              return indices
+
+          def emitir(texto, etiqueta, limite):
+              if len(texto) > limite:
+                  mitad = limite // 2
+                  texto = texto[:mitad] + "\n... [extracto omitido] ...\n" + texto[-mitad:]
+              for numero, inicio in enumerate(range(0, len(texto), 5000), 1):
+                  mensaje = f"[{ruta}] {etiqueta} {numero}\n{texto[inicio:inicio + 5000]}"
+                  mensaje = mensaje.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error::{mensaje}")
+
+          foco = re.compile(r"pip|numpy|no matching|could not", re.IGNORECASE)
+          errores = re.compile(
+              r"error|failed|failure|fatal|traceback|no such|not found|"
               r"unsupported|invalid|permission denied|undefined reference|cannot find|collect2",
               re.IGNORECASE,
           )
-          coinciden = [i for i, linea in enumerate(lineas) if patron.search(linea)]
-          if coinciden:
-              # Conservar tanto el primer indicio como el cierre del fallo.
-              indices = coinciden[:4] + coinciden[-12:]
-          else:
-              indices = list(range(max(0, len(lineas) - 16), len(lineas)))
-          vistos = set()
-          for i in indices:
-              if i in vistos:
-                  continue
-              vistos.add(i)
-              inicio = max(0, i - 1)
-              fragmento = " | ".join(
-                  f"{n + 1}: {lineas[n][:300]}"
-                  for n in range(inicio, min(len(lineas), i + 2))
+          indices_foco = indices_con_contexto(foco)
+          if indices_foco:
+              emitir(
+                  "\n".join(f"{i + 1}: {lineas[i]}" for i in sorted(indices_foco)),
+                  "pip/NumPy", 8000,
               )
-              mensaje = f"[{ruta}:{i + 1}] {fragmento}"[:900]
-              mensaje = mensaje.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::error::{mensaje}")
+          indices_errores = indices_con_contexto(errores)
+          indices_errores.update(range(max(0, len(lineas) - 40), len(lineas)))
+          emitir(
+              "\n".join(f"{i + 1}: {lineas[i]}" for i in sorted(indices_errores)),
+              "errores y cola", 16000,
+          )
           PY
 
       - name: Verificar estructura, firma y contenido privado

@@ -76,7 +76,7 @@ def compilar(raiz: Path, p4a: str | None = None) -> Path:
         "PUERTOBRAVO_IDIOMA": "es",
     })
     comando = [
-        ejecutable, "apk", "--color", "never",
+        ejecutable, "apk", "--debug", "--color", "never",
         "--sdk-dir", sdk,
         "--ndk-dir", ndk,
         "--android-api", "35",
