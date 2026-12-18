@@ -57,8 +57,7 @@ DIRECTORIOS_MUTABLES = (
     "data/logs",
 )
 DEPENDENCIAS_PENDIENTES = {
-    "sounddevice/PortAudio": "La salida PCM necesita un adaptador Android.",
-    "soundfile/libsndfile": "FLAC, Ogg y MP3 necesitan una biblioteca Android o un decodificador equivalente.",
+    "Ogg/MP3": "La APK ligera decodifica FLAC y WAV PCM; estos formatos todavía necesitan un porte.",
     "accessible-output2/SAPI": "La voz necesita Android TextToSpeech y su ciclo asíncrono.",
     "ptts": "El motor local de voces no tiene una receta Android validada.",
     "pywin32/wxPython": "Son dependencias de Windows; no se incluyen en la APK.",

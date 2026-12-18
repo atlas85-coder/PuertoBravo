@@ -1023,20 +1023,23 @@ class MusicaAmbiente:
         self._hilo.start()
 
     def _preparar(self):
-        import soundfile as sf
+        from .plataforma import en_android
+        from .sintesis import duracion_audio, escribir_wav
+        android = en_android()
         for nombre in sorted(AMBIENTES, key=lambda n: n != "menu"):      # la del menú, la primera: es la que suena nada más arrancar
             if self.cancelado:
                 return
             sub = os.path.join(self.carpeta, nombre)
             os.makedirs(sub, exist_ok=True)
             marca = os.path.join(sub, "_originales.txt")
-            if not os.path.exists(marca):
-                # primera vez: se componen las piezas de serie
+            if not os.path.exists(marca) and not android:
+                # primera vez en escritorio: se componen las piezas de serie.
+                # Android ligero usa la reserva en memoria, sin llenar el teléfono de WAV.
                 for v in range(len(AMBIENTES[nombre][1])):
                     ruta = os.path.join(sub, f"{nombre}_{v + 1}.wav")
                     if not any(os.path.exists(os.path.join(sub, f"{nombre}_{v + 1}{ext}")) for ext in EXT):
                         try:
-                            sf.write(ruta, componer_ambiente(nombre, v)[::2], SR_MUSICA, subtype="PCM_16")
+                            escribir_wav(ruta, componer_ambiente(nombre, v)[::2], sr=SR_MUSICA)
                         except Exception:
                             pass
                 try:
@@ -1047,7 +1050,7 @@ class MusicaAmbiente:
                 if os.path.splitext(f)[1].lower() in EXT:
                     ruta = os.path.join(sub, f)
                     try:
-                        dur = float(sf.info(ruta).duration)
+                        dur = duracion_audio(ruta)
                     except Exception:
                         continue
                     if dur > 0.05:

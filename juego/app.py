@@ -155,6 +155,25 @@ class App:
             self.voz.decir(tr('{NOMBRE}. Cargando, espera un momento.').format(NOMBRE=(NOMBRE)), True)
         registro.info("arranque", "Voz y mezclador listos", error_de_sonido=self.mez.error or "ninguno")
         self.info_sonidos = packs.cargar(self.mez, self.cfg)
+        from .plataforma import en_android
+        if en_android():
+            errores = getattr(self.mez, "errores_carga", {})
+            basicos_con_error = sorted(set(sintesis.NOMBRES_BASICOS) & set(errores))
+            faltan = [n for n in sintesis.NOMBRES_BASICOS if n not in self.mez.sonidos]
+            if self.mez.error or getattr(self.mez, "stream", None) is None:
+                raise RuntimeError("Android no pudo abrir la salida de audio SDL: " + str(self.mez.error))
+            if basicos_con_error or faltan:
+                raise RuntimeError(
+                    "Android no pudo cargar los sonidos básicos; faltan=" + repr(faltan)
+                    + "; errores=" + repr({n: errores[n] for n in basicos_con_error})
+                )
+            print(
+                f"PUERTOBRAVO_AUDIO_INICIALIZADO sonidos={len(self.mez.sonidos)} "
+                f"salida={getattr(self.mez.stream, 'nombre', type(self.mez.stream).__name__)} "
+                f"error_callback={getattr(self.mez.stream, 'error_callback', None) or 'ninguno'} "
+                f"errores_opcionales={len(errores)}",
+                file=sys.stderr, flush=True,
+            )
         registro.info("arranque", "Sonidos cargados", cuantos=len(self.mez.sonidos), pack=self.cfg["pack_sonidos"] or "por defecto")
         from . import musica as _musica
         _musica.poner_igualar(self.cfg["musica_igualar"])       # cómo se iguala el volumen de cada canción (Opciones, Sonido)

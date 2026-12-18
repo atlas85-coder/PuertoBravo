@@ -175,6 +175,8 @@ class Mezclador:
         self.prioridad_propios = True  # tus propios sonidos, por delante en el tope de sonidos a la vez (Opciones, Sonido)
         self.stream = None
         self.error = None
+        self.errores_carga = {}
+        self._usa_sdl = False
         if dispositivo:
             self._abrir(bloque)
 
@@ -197,15 +199,36 @@ class Mezclador:
         return None
 
     def _abrir(self, bloque):
-        """Abre la salida de audio: la elegida, si está; si no, la de Windows por WASAPI (unos 20 ms de latencia); y si
-        falla, la de por defecto de PortAudio."""
+        """Abre SDL en Android; en escritorio conserva WASAPI/PortAudio."""
+        from .plataforma import en_android
+        from . import salidas
+        self._defecto_visto = salidas.por_defecto()
+        if en_android():
+            self._usa_sdl = True
+            tam = 4096 if self.holgado else bloque
+            try:
+                from .audio_sdl import FlujoSDL
+                self.stream = FlujoSDL(self._cb, samplerate=SR, channels=2, blocksize=tam)
+                self.stream.start()
+            except Exception as e:
+                self.error = str(e)
+                self.stream = None
+                registro.aviso("sonido", "No se pudo abrir la salida SDL de Android", error=e, bloque=tam)
+                return
+            self.error = None
+            self._t_cb = time.monotonic()
+            self.nombre_salida = self.stream.nombre
+            if self.extra:
+                registro.aviso("sonido", "La segunda salida de escritorio no está disponible en Android")
+            registro.info("sonido", "Salida SDL de Android abierta", salida=self.nombre_salida,
+                          frecuencia=SR, bloque=self.stream.blocksize)
+            return
+        self._usa_sdl = False
         try:
             import sounddevice as sd
         except Exception as e:
             self.error = str(e)
             return
-        from . import salidas
-        self._defecto_visto = salidas.por_defecto()
         intentos = []
         try:
             elegida = self._wasapi(sd, self.salida) if self.salida else None
@@ -777,12 +800,13 @@ class Mezclador:
         """Cierra la salida y la vuelve a abrir, con la lista de dispositivos al día. Lo que estaba sonando sigue."""
         antes = self.nombre_salida
         self.cerrar()
-        try:
-            import sounddevice as sd
-            sd._terminate()                              # PortAudio solo ve los dispositivos nuevos si se reinicia
-            sd._initialize()
-        except Exception:
-            pass
+        if not self._usa_sdl:
+            try:
+                import sounddevice as sd
+                sd._terminate()                          # PortAudio solo ve los dispositivos nuevos si se reinicia
+                sd._initialize()
+            except Exception:
+                pass
         self._abrir(self.bloque)
         registro.info("sonido", "Salida de sonido abierta de nuevo", motivo=motivo, antes=antes, ahora=self.nombre_salida, extra=self.nombre_extra)
         return self.stream is not None

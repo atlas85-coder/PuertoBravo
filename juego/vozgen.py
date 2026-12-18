@@ -83,7 +83,16 @@ def hilo_con_pila(objetivo, nombre, args=()):
 
 def escribir_ogg(ruta, pcm, sr):
     """Guarda una frase en OGG Vorbis a trozos: el codificador, con todo el audio de una vez, gasta mucha más pila."""
-    import soundfile as sf
+    try:
+        import soundfile as sf
+    except (ImportError, OSError) as error:
+        from .plataforma import en_android
+        if not en_android():
+            raise
+        raise RuntimeError(
+            "OGG Vorbis no está incluido en la APK ligera; la generación de voz/TTS "
+            "sigue pendiente. Usa FLAC o WAV PCM para los demás sonidos."
+        ) from error
     canales = 1 if getattr(pcm, "ndim", 1) == 1 else pcm.shape[1]
     with _abrir_audio(ruta, "w+b") as archivo, sf.SoundFile(archivo, "w", samplerate=sr, channels=canales, format="OGG", subtype="VORBIS") as f:
         for k in range(0, len(pcm), 8192):

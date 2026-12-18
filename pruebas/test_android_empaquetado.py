@@ -126,6 +126,7 @@ def _apk_falsa(
     ruta: Path,
     privado: str = "data/datos/mundo.json",
     adicionales: tuple[str, ...] = (),
+    decodificador: bool = True,
 ) -> None:
     memoria = io.BytesIO()
     with tarfile.open(fileobj=memoria, mode="w:gz") as tar:
@@ -137,6 +138,8 @@ def _apk_falsa(
     with zipfile.ZipFile(ruta, "w") as apk:
         apk.writestr("assets/private.tar", memoria.getvalue())
         apk.writestr("lib/arm64-v8a/libSDL2.so", b"SDL")
+        if decodificador:
+            apk.writestr("lib/arm64-v8a/libpb_flac.so", b"FLAC")
         apk.writestr("lib/arm64-v8a/libmain.so", b"main")
 
 
@@ -147,6 +150,13 @@ def test_inspector_acepta_estructura_sin_datos_privados(tmp_path):
     assert informe["arquitectura"] == "arm64-v8a"
     assert informe["datos_privados_detectados"] == []
     assert informe["entradas_private_tar"] == 4
+
+
+def test_inspector_exige_el_decodificador_flac(tmp_path):
+    apk = tmp_path / "sin-decodificador.apk"
+    _apk_falsa(apk, decodificador=False)
+    with pytest.raises(ValueError, match="libpb_flac.so"):
+        inspeccionar(apk)
 
 
 def test_inspector_rechaza_una_partida_incluida(tmp_path):
@@ -166,6 +176,7 @@ def test_inspector_rechaza_traversal_en_private_tar(tmp_path):
     with zipfile.ZipFile(apk, "w") as paquete:
         paquete.writestr("assets/private.tar", memoria.getvalue())
         paquete.writestr("lib/arm64-v8a/libSDL2.so", b"SDL")
+        paquete.writestr("lib/arm64-v8a/libpb_flac.so", b"FLAC")
         paquete.writestr("lib/arm64-v8a/libmain.so", b"main")
     with pytest.raises(ValueError, match="Ruta insegura"):
         inspeccionar(apk)

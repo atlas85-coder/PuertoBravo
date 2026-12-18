@@ -1153,10 +1153,26 @@ def _remuestrear_entero(d, sr):
     return salida[:, 0] if d.ndim == 1 else salida
 
 
+def _importar_soundfile():
+    """Devuelve soundfile o None sólo en Android; en PC conserva el error original."""
+    try:
+        import soundfile as sf
+        return sf
+    except (ImportError, OSError):
+        from .plataforma import en_android
+        if en_android():
+            return None
+        raise
+
+
 def duracion_audio(ruta):
     """Segundos que dura un archivo de audio, sin leerlo. Cero si no se puede saber."""
-    import soundfile as sf
+    sf = _importar_soundfile()
     try:
+        if sf is None:
+            from . import audio_pcm
+            i = audio_pcm.info(ruta)
+            return i.frames / float(i.samplerate) if i.samplerate else 0.0
         with _abrir_audio(ruta, "rb") as archivo:
             i = sf.info(archivo)
         return i.frames / float(i.samplerate) if i.samplerate else 0.0
@@ -1183,12 +1199,16 @@ def leer_audio(ruta, mono=True, maximo=None, desde=0.0):
     Con `maximo` se leen como mucho esos segundos, y con `desde`, a partir de ese segundo. Del disco solo sale lo que
     se pide: un archivo de una hora no se carga entero para quedarse con un minuto.
     """
-    import soundfile as sf
-    with _abrir_audio(ruta, "rb") as archivo, sf.SoundFile(archivo) as f:
-        sr = f.samplerate
-        if desde > 0:
-            f.seek(min(int(desde * sr), f.frames))
-        d = f.read(frames=int(maximo * sr) if maximo else -1, dtype="float32", always_2d=True)
+    sf = _importar_soundfile()
+    if sf is None:
+        from . import audio_pcm
+        d, sr = audio_pcm.leer(ruta, maximo=maximo, desde=desde)
+    else:
+        with _abrir_audio(ruta, "rb") as archivo, sf.SoundFile(archivo) as f:
+            sr = f.samplerate
+            if desde > 0:
+                f.seek(min(int(desde * sr), f.frames))
+            d = f.read(frames=int(maximo * sr) if maximo else -1, dtype="float32", always_2d=True)
     if mono:
         d = a_mono(d)
     elif d.shape[1] == 1:
@@ -1200,10 +1220,30 @@ def leer_audio(ruta, mono=True, maximo=None, desde=0.0):
     return np.ascontiguousarray(d, dtype=np.float32)
 
 
-def escribir_wav(ruta, datos):
-    import soundfile as sf
-    with _abrir_audio(ruta, "w+b") as archivo:
-        sf.write(archivo, np.clip(datos, -1.0, 1.0), SR, subtype="PCM_16")
+def escribir_wav(ruta, datos, sr=SR):
+    """Escribe PCM de 16 bits; sin soundfile, sólo Android y rutas WAV explícitas."""
+    sf = _importar_soundfile()
+    if sf is not None:
+        with _abrir_audio(ruta, "w+b") as archivo:
+            sf.write(archivo, np.clip(datos, -1.0, 1.0), sr, subtype="PCM_16")
+        return
+    from .plataforma import en_android
+    if not en_android():
+        raise RuntimeError("soundfile falta; la escritura FLAC/WAV alternativa es sólo para Android")
+    if isinstance(ruta, (str, bytes, os.PathLike)) and os.path.splitext(os.fsdecode(ruta))[1].lower() != ".wav":
+        raise RuntimeError("Sin soundfile no se puede escribir FLAC: usa una ruta .wav, nunca un WAV disfrazado")
+    import wave
+    datos = np.asarray(datos)
+    if datos.ndim not in (1, 2):
+        raise ValueError("El audio debe ser mono o una matriz de tramas y canales")
+    canales = 1 if datos.ndim == 1 else datos.shape[1]
+    pcm = np.clip(np.rint(np.clip(datos, -1.0, 1.0) * 32768.0), -32768, 32767).astype("<i2")
+    with _abrir_audio(ruta, "w+b") as bruto:
+        with wave.open(bruto, "wb") as archivo:
+            archivo.setnchannels(canales)
+            archivo.setsampwidth(2)
+            archivo.setframerate(sr)
+            archivo.writeframes(np.ascontiguousarray(pcm).tobytes())
 
 
 # Desde la versión 1.6.2 los sonidos del juego se guardan en FLAC en lugar de WAV. FLAC comprime sin pérdida:
@@ -1213,9 +1253,18 @@ FORMATO = ".flac"
 EXT_AUDIO = (".wav", ".ogg", ".flac", ".mp3")
 
 
+def _formato_escritura():
+    """FLAC con soundfile; WAV PCM real en Android cuando éste no está incluido."""
+    from .plataforma import en_android
+    if en_android() and _importar_soundfile() is None:
+        return ".wav"
+    return FORMATO
+
+
 def escribir_audio(ruta_sin_extension, datos):
-    """Guarda un sonido en el formato del juego (FLAC, sin pérdida). Devuelve la ruta escrita."""
-    ruta = ruta_sin_extension + FORMATO
+    """Guarda un sonido sin pérdida y devuelve la ruta; nunca etiquetar WAV como FLAC."""
+    extension = _formato_escritura()
+    ruta = os.fspath(ruta_sin_extension) + extension
     escribir_wav(ruta, datos)
     return ruta
 
@@ -1237,25 +1286,46 @@ def archivos_de(carpeta):
 
 
 def limpiar_formato_anterior(carpeta):
-    """Tras actualizar desde una versión anterior quedan los WAV antiguos junto a los FLAC nuevos. Aquí se borran los
-    que son el mismo sonido, para que no ocupen sitio sin usarse. Un WAV distinto del FLAC es un sonido que el jugador
-    cambió a mano: ese no se toca, y es el que suena. Devuelve cuántos archivos ha borrado."""
-    import soundfile as sf
+    """Borra sólo WAV idénticos al FLAC; conserva cualquier cambio del jugador.
+
+    No importa soundfile si no hay pares que comparar. Sin ese módulo, la
+    reserva exige PCM de 16 bits en ambos lados y compara las muestras enteras.
+    """
     try:
         nombres = os.listdir(carpeta)
     except OSError:
         return 0
     flac = {os.path.splitext(f)[0] for f in nombres if f.lower().endswith(FORMATO)}
-    borrados = 0
+    pares = []
     for f in nombres:
         nombre, ext = os.path.splitext(f)
-        if ext.lower() != ".wav" or nombre not in flac:
-            continue
+        if ext.lower() == ".wav" and nombre in flac:
+            pares.append((f, nombre))
+    if not pares:
+        return 0
+    sf = _importar_soundfile()
+    if sf is None:
+        from . import audio_pcm
+    borrados = 0
+    for f, nombre in pares:
+        viejo_ruta = os.path.join(carpeta, f)
+        nuevo_ruta = os.path.join(carpeta, nombre + FORMATO)
         try:
-            viejo, sr1 = sf.read(os.path.join(carpeta, f), dtype="int16")
-            nuevo, sr2 = sf.read(os.path.join(carpeta, nombre + FORMATO), dtype="int16")
+            if sf is None:
+                info_viejo = audio_pcm.info(viejo_ruta)
+                info_nuevo = audio_pcm.info(nuevo_ruta)
+                if (info_viejo.bits != 16 or info_nuevo.bits != 16
+                        or info_viejo.samplerate != info_nuevo.samplerate
+                        or info_viejo.channels != info_nuevo.channels
+                        or info_viejo.frames != info_nuevo.frames):
+                    continue
+                viejo, sr1, _ = audio_pcm.leer_pcm16(viejo_ruta)
+                nuevo, sr2, _ = audio_pcm.leer_pcm16(nuevo_ruta)
+            else:
+                viejo, sr1 = sf.read(viejo_ruta, dtype="int16")
+                nuevo, sr2 = sf.read(nuevo_ruta, dtype="int16")
             if sr1 == sr2 and viejo.shape == nuevo.shape and np.array_equal(viejo, nuevo):
-                os.remove(os.path.join(carpeta, f))
+                os.remove(viejo_ruta)
                 borrados += 1
         except Exception:
             continue
@@ -1275,6 +1345,7 @@ def cargar(mezclador, carpeta, saltar=()):
     limpiar_formato_anterior(carpeta)
     saltar = set(saltar)
     S = {}
+    errores = {}
     for nombre, ruta in archivos_de(carpeta).items():
         if nombre in saltar:
             continue
@@ -1282,8 +1353,16 @@ def cargar(mezclador, carpeta, saltar=()):
             d = leer_audio(ruta, mono=not es_fondo(nombre), maximo=MAX_FONDO if es_fondo(nombre) else MAX_EFECTO)
             if len(d) > 8:
                 S[nombre] = d
-        except Exception:
-            pass
+        except Exception as e:
+            errores[nombre] = f"{type(e).__name__}: {e}"
+    mezclador.errores_carga = errores
+    if errores:
+        from . import registro
+        registro.aviso(
+            "sonido", "No se pudieron decodificar algunos archivos de sonido",
+            cuantos=len(errores),
+            detalles="; ".join(f"{n}: {errores[n]}" for n in sorted(errores)[:5]),
+        )
     marca = os.path.join(carpeta, "_version.txt")
     try:
         al_dia = open(marca, encoding="utf-8").read().strip() == str(VERSION_CACHE)

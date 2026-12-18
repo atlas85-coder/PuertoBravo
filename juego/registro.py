@@ -560,9 +560,11 @@ def datos_del_juego(app):
                                   "radio de la policía": app.cfg["voz_canal_policia"], "GPS": app.cfg["voz_canal_gps"]}))
     mez = app.mez
     envolvente = bool(getattr(mez, "envolvente", False))
-    sonido_ = {"motor": tr("envolvente, OpenAL Soft") + (tr(", binaural") if getattr(mez, "binaural", False) else tr(", sin binaural")) if envolvente else "clásico",
+    motor_clasico = "SDL2 (Android)" if getattr(mez, "_usa_sdl", False) else "clásico"
+    sonido_ = {"motor": tr("envolvente, OpenAL Soft") + (tr(", binaural") if getattr(mez, "binaural", False) else tr(", sin binaural")) if envolvente else motor_clasico,
                "abierto": "sí" if envolvente else "no" if mez.error or getattr(mez, "stream", None) is None else "sí", "error": mez.error or "ninguno",
-               "sonidos cargados": len(mez.sonidos)}
+               "sonidos cargados": len(mez.sonidos),
+               "errores de carga": len(getattr(mez, "errores_carga", {}))}
     if envolvente:
         sonido_["frecuencia"] = getattr(mez, "frecuencia", 0)
     try:

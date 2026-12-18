@@ -29,7 +29,7 @@ BUILD_TOOLS_VERSION = "35.0.0"
 JAVA_VERSION = "17"
 ARCH = "arm64-v8a"
 BOOTSTRAP = "sdl2"
-REQUISITOS = "python3,sdl2,pygame_ce,numpy"
+REQUISITOS = "python3,sdl2,pygame_ce,numpy,pb_flac"
 PERFILES = {
     "completo": {
         "nombre": NOMBRE,
@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.1",
-        "numeric_version": "1002402",
+        "version": "0.1.0-android.2-lite.2",
+        "numeric_version": "1002403",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },
@@ -254,9 +254,10 @@ def compilar(
         f"Compilación: python-for-android {P4A_VERSION}, Python {PYTHON_VERSION}, SDL2.\n\n"
         f"{alcance}\n\n"
         "Esto sólo demuestra que el empaquetado terminó. No demuestra que la\n"
-        "variante funcione en Android. Pendientes de porte y prueba física: audio\n"
-        "PCM y códecs, voz/TTS, almacenamiento, gestos/touch/TalkBack, ciclo\n"
-        "de vida, portapapeles y cifrado. La tabla de gestos no ha cambiado.\n\n"
+        "variante funcione en Android. La variante incluye decodificación FLAC\n"
+        "(dr_flac), WAV PCM y salida SDL; OGG/MP3, voz/TTS, almacenamiento,\n"
+        "gestos/touch/TalkBack, ciclo de vida, portapapeles y cifrado siguen\n"
+        "pendientes de porte y prueba física. La tabla de gestos no ha cambiado.\n\n"
         "Instala la APK sólo en un teléfono de pruebas. Si una excepción de\n"
         "Python impide arrancar, se intentará mostrar un diálogo nativo de SDL;\n"
         "si éste falla, una pantalla desplazable con pygame. Pulsa OK/Cerrar\n"

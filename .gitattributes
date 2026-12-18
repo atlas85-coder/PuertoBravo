@@ -21,3 +21,7 @@ data/sonidos/por_defecto/** linguist-generated=true
 data/docs/teclas_*.html linguist-generated=true
 data/docs/cambiar_sonidos_*.html linguist-generated=true
 servidor/mundo.json linguist-generated=true
+
+# Copia literal de dr_flac 0.12.38: su SHA-256 está fijado en ORIGEN.md.
+# Conserva el espacio final original sin alterar la cabecera de terceros.
+android/recipes/pb_flac/dr_flac.h whitespace=-trailing-space

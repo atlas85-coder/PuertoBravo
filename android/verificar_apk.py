@@ -43,7 +43,10 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
         if defectuoso:
             raise ValueError("Entrada ZIP dañada: " + defectuoso)
         nombres = set(paquete.namelist())
-        for requerido in ("assets/private.tar", "lib/arm64-v8a/libSDL2.so", "lib/arm64-v8a/libmain.so"):
+        for requerido in (
+            "assets/private.tar", "lib/arm64-v8a/libSDL2.so",
+            "lib/arm64-v8a/libpb_flac.so", "lib/arm64-v8a/libmain.so",
+        ):
             if requerido not in nombres:
                 raise ValueError("Falta en la APK: " + requerido)
         if any(n.startswith(("lib/x86/", "lib/x86_64/", "lib/armeabi/", "lib/armeabi-v7a/")) for n in nombres):
