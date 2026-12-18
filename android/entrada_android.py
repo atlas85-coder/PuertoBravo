@@ -1,7 +1,8 @@
 """Entrada Android que deja visible cualquier excepción de arranque.
 
-El traceback completo se escribe en logcat y en ``puertobravo-crash.txt``.
-Primero se intenta un diálogo nativo mediante SDL y después una pantalla
+El traceback completo se escribe en logcat y en ``puertobravo-crash.txt``;
+la última etapa queda en ``puertobravo-arranque.txt``. Primero se intenta
+un diálogo nativo mediante SDL y después una pantalla
 desplazada con pygame; no añade pyjnius ni otras dependencias. Tampoco captura
 una señal nativa fatal. No demuestra por sí sola que el juego funcione.
 """
@@ -13,6 +14,21 @@ import traceback
 
 
 NOMBRE_ARCHIVO_ERROR = "puertobravo-crash.txt"
+NOMBRE_ARCHIVO_ETAPA = "puertobravo-arranque.txt"
+
+
+def registrar_etapa(etapa, raiz):
+    """Deja una pista incluso si después el proceso recibe una señal fatal."""
+    print(f"PUERTOBRAVO_ETAPA={etapa}", file=sys.stderr, flush=True)
+    base = Path(os.environ.get("ANDROID_PRIVATE") or raiz)
+    ruta = base / NOMBRE_ARCHIVO_ETAPA
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(etapa + "\n", encoding="utf-8", newline="\n")
+    except OSError as error:
+        print(f"PUERTOBRAVO_ETAPA_ARCHIVO_ERROR={error}", file=sys.stderr, flush=True)
+        return None
+    return ruta
 
 
 def registrar_error(texto, raiz):
@@ -183,6 +199,7 @@ def ejecutar(main, raiz):
     try:
         return main()
     except BaseException:
+        registrar_etapa("excepcion_python", raiz)
         texto = traceback.format_exc()
         try:
             ruta = registrar_error(texto, raiz)
@@ -205,19 +222,19 @@ def ejecutar(main, raiz):
 
 
 def principal():
-    print("PUERTOBRAVO_ETAPA=entrada_android", file=sys.stderr, flush=True)
     raiz = Path(__file__).resolve().parent
+    registrar_etapa("entrada_android", raiz)
     os.chdir(raiz)
     os.environ.setdefault("PUERTOBRAVO_IDIOMA", "es")
     os.environ.setdefault("PYTHONUTF8", "1")
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
     def arrancar():
-        print("PUERTOBRAVO_ETAPA=importando_juego", file=sys.stderr, flush=True)
+        registrar_etapa("importando_juego", raiz)
         from puertobravo_main import main
-        print("PUERTOBRAVO_ETAPA=ejecutando_juego", file=sys.stderr, flush=True)
+        registrar_etapa("ejecutando_juego", raiz)
         resultado = main()
-        print(f"PUERTOBRAVO_ETAPA=salida_normal={resultado}", file=sys.stderr, flush=True)
+        registrar_etapa(f"salida_normal={resultado}", raiz)
         return resultado
 
     return ejecutar(arrancar, raiz)

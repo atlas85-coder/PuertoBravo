@@ -37,6 +37,15 @@ def test_entrada_guarda_y_muestra_el_traceback(tmp_path, monkeypatch, capsys):
     assert f"PUERTOBRAVO_CRASH_FILE={ruta}" in registro
 
 
+def test_etapa_queda_en_el_directorio_privado(tmp_path, monkeypatch, capsys):
+    privado = tmp_path / "privado"
+    monkeypatch.setenv("ANDROID_PRIVATE", str(privado))
+    ruta = entrada_android.registrar_etapa("ejecutando_juego", tmp_path / "unpack")
+    assert ruta == privado / entrada_android.NOMBRE_ARCHIVO_ETAPA
+    assert ruta.read_text(encoding="utf-8") == "ejecutando_juego\n"
+    assert "PUERTOBRAVO_ETAPA=ejecutando_juego" in capsys.readouterr().err
+
+
 def test_registro_usa_el_directorio_privado_de_android(tmp_path, monkeypatch):
     privado = tmp_path / "privado"
     monkeypatch.setenv("ANDROID_PRIVATE", str(privado))
