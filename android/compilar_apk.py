@@ -103,6 +103,12 @@ def construir_comando_p4a(
         "--wakelock",
         "--allow-backup", "false",
         "--permission=INTERNET",
+        # Android 11+ oculta el motor TTS si no se declara en <queries>:
+        # sin esto TextToSpeech no inicializa y el juego no lee nada.
+        "--extra-manifest-xml",
+        "<queries><intent>"
+        "<action android:name=\"android.intent.action.TTS_SERVICE\" />"
+        "</intent></queries>",
     ]
     if reutilizar_dist:
         # p4a sustituye dist de forma predeterminada: hay que desactivarlo de
@@ -308,3 +314,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

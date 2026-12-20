@@ -604,11 +604,15 @@ class App:
             elif ev.type in (pygame.WINDOWFOCUSLOST,):
                 self._cancelar_gestos()
                 self.teclas.clear()
-                self.con_foco = False
-                voz = getattr(self, "voz", None)
-                foco = getattr(voz, "foco", None)
-                if foco is not None:
-                    foco(False)
+                # En Android/SDL este evento puede llegar al arrancar (o con
+                # TalkBack encima) y no volver el GAINED: apagaría la voz
+                # para siempre. La pausa real la maneja el ciclo de vida.
+                if not en_android():
+                    self.con_foco = False
+                    voz = getattr(self, "voz", None)
+                    foco = getattr(voz, "foco", None)
+                    if foco is not None:
+                        foco(False)
             elif ev.type in (pygame.WINDOWFOCUSGAINED,):
                 self.con_foco = True
                 voz = getattr(self, "voz", None)
@@ -675,3 +679,4 @@ class App:
         pygame.quit()
         if not self.pruebas:
             registro.cerrar()
+
