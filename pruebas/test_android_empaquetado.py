@@ -157,6 +157,8 @@ def _apk_falsa(
             dex += b"Lorg/puertobravo/ley/PuertoBravoTTS;"
         if proxy_jni:
             dex += b"Lorg/jnius/NativeInvocationHandler;"
+        apk.writestr("AndroidManifest.xml",
+                     "android.intent.action.TTS_SERVICE".encode("utf-16-le"))
         apk.writestr("classes.dex", dex)
 
 
