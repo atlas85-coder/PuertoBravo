@@ -456,3 +456,13 @@ Siguen abiertas la prueba en teléfono, TalkBack/lectores, la cancelación nativ
 ## 11. Continuación local de TextToSpeech — 2026-12-17
 
 La integración TTS posterior está descrita en [`portabilidad_android_tts.md`](portabilidad_android_tts.md). Añade motor Java, proxy PyJNIus, cola por ID, foco/ciclo de vida y opciones Android, con pruebas de host; en ese momento no había compilación ni validación física. El compilador prepara `lite.4`/`1002405`; el resultado posterior de Actions y su artefacto están registrados en la nota enlazada. Nada de ello convierte en válidas las APK `lite.3` ni cierra la matriz `basico_jugable`.
+
+## 11. Almacenamiento persistente (host, sin validar en teléfono)
+
+En Android `juego/rutas.py` pone la data mutable fuera de la carpeta desempaquetada de p4a
+(`puertobravo-datos/data`, hermana de `app`): partidas, config, mods, packs descargados y voces
+generadas viven ahí; lo de serie se enlaza archivo a archivo (y `datos/` entero) desde el APK, de
+solo lectura. Al primer arranque se migra lo mutable de la data antigua y lo instalado según
+`componentes.json`, sin pisar lo ya migrado y comprobando espacio libre. Logcat:
+`PUERTOBRAVO_DATOS ruta=... libre=... migrados=... enlaces=...`. Pruebas host:
+`pruebas/test_android_datos.py`. Escritorio no cambia.
