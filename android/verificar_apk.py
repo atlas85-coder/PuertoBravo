@@ -54,21 +54,10 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
         with paquete.open("assets/private.tar") as privado:
             with tarfile.open(fileobj=privado, mode="r:gz") as tar:
                 miembros = tar.getmembers()
-        if "AndroidManifest.xml" not in nombres:
-            raise ValueError("Falta AndroidManifest.xml en la APK")
-        manifiesto = paquete.read("AndroidManifest.xml")
-        # El manifiesto binario guarda las cadenas en UTF-16LE (o UTF-8):
-        # sin la acción TTS_SERVICE en <queries>, Android 11+ oculta el
-        # motor de voz y el juego no lee nada.
-        accion_tts = "android.intent.action.TTS_SERVICE"
-        if (accion_tts.encode("utf-16-le") not in manifiesto
-                and accion_tts.encode("utf-8") not in manifiesto):
-            raise ValueError(
-                "El manifiesto no declara TTS_SERVICE en <queries>; "
-                "extra-manifest-xml no se aplicó")
         nombres_dex = sorted(n for n in nombres if n == "classes.dex" or (
             n.startswith("classes") and n.endswith(".dex") and n[7:-4].isdigit()))
         dex = b"".join(paquete.read(n) for n in nombres_dex)
+        manifiesto = paquete.read("AndroidManifest.xml") if "AndroidManifest.xml" in nombres else b""
     rutas = []
     archivos_datos = 0
     bytes_datos = 0
@@ -93,6 +82,12 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
                       "juego/voz_android.py", "juego/voz_android_jni.py"):
         if requerido not in rutas and requerido + "c" not in rutas:
             raise ValueError("Falta código en private.tar: " + requerido)
+    # Sin TTS_SERVICE en <queries>, Android 11+ oculta el motor de voz.
+    accion_tts = "android.intent.action.TTS_SERVICE"
+    if (accion_tts.encode("utf-16-le") not in manifiesto
+            and accion_tts.encode("utf-8") not in manifiesto):
+        raise ValueError("El manifiesto no declara TTS_SERVICE en <queries>; "
+                         "extra-manifest-xml no se aplicó")
     if not nombres_dex:
         raise ValueError("Falta classes.dex en la APK")
     for descriptor, nombre in (
