@@ -64,6 +64,18 @@ def _hablas(motor):
     return [llamada for llamada in motor.llamadas if llamada[0] == "hablar"]
 
 
+def _motor_en_app(app):
+    """Sustituye sólo la salida; conserva el App, la configuración y las teclas reales."""
+    salida, motor = _salida()
+    voz = app.voz
+    voz.muda = False
+    voz.android = True
+    voz.sapi = True
+    voz.salida = salida
+    voz.cfg = app.cfg
+    return motor
+
+
 def test_init_asincrona_conserva_pendientes_y_avanza_solo_con_done():
     salida, motor = _salida(lista=False)
     assert salida.speak("uno")
@@ -93,7 +105,8 @@ def test_interrupcion_invalida_done_error_y_stop_tardios():
     salida.speak("vieja")
     salida.speak("que espera")
     salida.speak("nueva", interrupt=True)
-    assert [llamada[0] for llamada in motor.llamadas] == ["hablar", "parar", "hablar"]
+    assert [llamada[0] for llamada in motor.llamadas] == ["hablar", "hablar"]
+    assert ("parar",) not in motor.llamadas      # QUEUE_FLUSH ya cancela lo anterior
     assert _hablas(motor)[-1] == ("hablar", "pb-3", "nueva", True)
 
     for tipo in ("done", "error", "stop"):
@@ -291,6 +304,92 @@ def test_voz_android_convierte_los_ajustes_sin_cambiar_los_de_escritorio():
     assert ("set_pitch", 0.5) in motor.llamadas
     assert ("set_volume", 0.5) in motor.llamadas
     assert voz._ajustes == (10, -10, 50)
+
+
+def test_menu_navegacion_valor_y_ayuda_usan_una_sola_interrupcion_hasta_el_motor(robot):
+    from juego.menus import Menu, Opcion
+
+    app = robot.app
+    motor = _motor_en_app(app)
+    valor = [0]
+
+    def texto():
+        return f"Velocidad de la voz: {valor[0]}"
+
+    def ajustar(delta):
+        valor[0] += delta
+
+    menu = Menu(app, "Opciones", [Opcion(texto, ajuste=ajustar, ayuda="Ajusta la velocidad de lectura."), Opcion("Volver")])
+    app.abrir(menu)
+    robot.tecla(pygame.K_DOWN)
+    robot.tecla(pygame.K_UP)
+    robot.tecla(pygame.K_RIGHT)
+    robot.tecla(pygame.K_F1)
+
+    habladas = _hablas(motor)
+    assert len(habladas) == 5
+    assert all(llamada[3] is True for llamada in habladas)
+    assert "Opciones" in habladas[0][2] and "Velocidad de la voz: 0" in habladas[0][2]
+    assert habladas[1][2] == "Volver"
+    assert habladas[2][2] == "Velocidad de la voz: 0"
+    assert habladas[3][2] == "Velocidad de la voz: 1"
+    assert habladas[4][2] == "Ajusta la velocidad de lectura."
+    assert ("parar",) not in motor.llamadas       # QUEUE_FLUSH ya cancela la frase anterior
+
+
+def test_seccion_compartida_y_opcion_dependiente_llegan_al_motor(robot):
+    from juego import opciones_dep as dep
+    from juego.menus import Opcion
+
+    app = robot.app
+    motor = _motor_en_app(app)
+    app.cfg["combustible"] = False
+
+    def cambiar(_delta):
+        app.cfg["combustible"] = not app.cfg["combustible"]
+
+    madre = dep.marcar(Opcion(lambda: "Combustible: " + ("sí" if app.cfg["combustible"] else "no"),
+                              ajuste=cambiar, ayuda="Activa el consumo."), "combustible", "Combustible")
+    hija = dep.marcar(Opcion("Opción dependiente"), None, "Opción dependiente", depende="combustible")
+    registro_opciones = dep.Registro(app.cfg)
+    registro_opciones.seccion("Prueba", [madre, hija])
+    registro_opciones.preparar([])
+    menu = dep.MenuSeccion(app, "Prueba", [madre, hija], registro_opciones)
+
+    app.abrir(menu)
+    robot.tecla(pygame.K_RIGHT)                 # aparece la hija y MenuSeccion lo anuncia
+    robot.tecla(pygame.K_DOWN)                  # se lee la opción compartida recién visible
+    robot.tecla(pygame.K_F1)
+
+    textos = [llamada[2] for llamada in _hablas(motor)]
+    assert any("Aparece 1 opción más" in texto for texto in textos)
+    assert any(texto.startswith("Opción dependiente") for texto in textos)
+    assert "Depende de" in textos[-1]
+    assert ("parar",) not in motor.llamadas
+
+
+def test_buscador_de_opciones_usa_el_mismo_camino_de_voz(robot):
+    from juego import opciones_dep as dep
+    from juego.menus import EntradaTexto, Menu, Opcion
+
+    app = robot.app
+    motor = _motor_en_app(app)
+    opcion = dep.marcar(Opcion("Velocidad de la voz: normal"), "voz_velocidad", "Velocidad de la voz")
+    registro_opciones = dep.Registro(app.cfg)
+    registro_opciones.seccion("Voz", [opcion])
+    registro_opciones.preparar([])
+
+    dep.menu_buscar(app, registro_opciones)
+    assert isinstance(app.pila[-1], EntradaTexto)
+    for letra in "voz":
+        robot.tecla(getattr(pygame, "K_" + letra), unicode=letra)
+    robot.tecla(pygame.K_RETURN)
+
+    assert isinstance(app.pila[-1], Menu)
+    assert app.pila[-1].titulo.startswith("Opciones con voz:")
+    textos = [llamada[2] for llamada in _hablas(motor)]
+    assert any("Opciones con voz:" in texto and "Velocidad de la voz: normal" in texto for texto in textos)
+    assert ("parar",) not in motor.llamadas
 
 
 def _por_clave(opciones):

@@ -113,14 +113,14 @@ def test_runnable_aplazado_conserva_orden_de_ajustes_parla_y_cierre():
     java = PuenteFalso.instancias[0]
     assert java.llamadas == [("setRate", 1.5), ("inicializar", "es")]
 
-    motor.hablar("pb-1", "frase", False)
+    motor.hablar("pb-1", "frase", True)
     motor.parar()
     motor.liberar_foco()
     motor.cerrar()
     while programadas:
         programadas.pop(0)()
     assert java.llamadas[2:] == [
-        ("hablar", "pb-1", "frase", False),
+        ("hablar", "pb-1", "frase", True),
         ("parar",),
         ("liberarFoco",),
         ("cerrar",),
@@ -233,8 +233,8 @@ def _cargar_receta(monkeypatch):
 def test_empaquetado_prepara_tts_y_una_version_nueva_sin_compilar():
     assert "pb_tts" in compilar_apk.REQUISITOS.split(",")
     ligera = compilar_apk.PERFILES["ligero"]
-    assert ligera["version"].endswith("lite.4")
-    assert ligera["numeric_version"] == "1002405"
+    assert ligera["version"].endswith("lite.5")
+    assert ligera["numeric_version"] == "1002406"
     assert "accessible-output2/SAPI" not in preparar_android.DEPENDENCIAS_PENDIENTES
 
 

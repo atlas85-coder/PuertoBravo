@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.4",
-        "numeric_version": "1002405",
+        "version": "0.1.0-android.2-lite.5",
+        "numeric_version": "1002406",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },
@@ -257,7 +257,7 @@ def compilar(
         "variante funcione en Android. Incluye decodificación FLAC (dr_flac),\n"
         "WAV PCM, salida SDL, el adaptador FINGER* y TextToSpeech Android con\n"
         "cola por IDs, foco y ciclo de vida. TTS tiene pruebas con motor falso en\n"
-        "PC, pero necesita compilación y validación física. OGG/MP3, generación\n"
+        "PC y está pendiente de validación física. OGG/MP3, generación\n"
         "local de voces, almacenamiento, TalkBack, portapapeles y cifrado siguen\n"
         "pendientes. Los gestos tampoco tienen validación física.\n\n"
         "Gestos provisionales: un toque con un dedo pulsa Intro; con dos, Escape;\n"

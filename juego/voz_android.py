@@ -132,13 +132,10 @@ class SalidaTTSAndroid:
         if not texto or self._estado in ("error", "cerrado") or not self._activa():
             return False
         if interrupt:
-            actual = self._actual
-            self._actual = None                 # invalida el ID antes de stop()
+            self._actual = None                 # invalida el ID antes de QUEUE_FLUSH
             self._pendientes.clear()
-            if actual is not None:
-                self._llamar("parar")
-            if self._estado == "error":
-                return False
+            # Java habla con QUEUE_FLUSH: cancela lo anterior en la misma
+            # operación; no hace falta enviar además un stop() previo.
         self._contador += 1
         frase = _Frase(f"pb-{self._contador}", str(texto), bool(interrupt))
         self._pendientes.append(frase)
