@@ -5,6 +5,8 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
@@ -42,6 +44,8 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
     private float pitch = 1.0f;
     private float volume = 1.0f;
     private String idioma = "es";
+    private int intentosInit = 0;
+    private static final int MAX_INTENTOS_INIT = 3;
 
     public PuertoBravoTTS(Activity activity, Receptor receptor) {
         if (activity == null || receptor == null) {
@@ -58,11 +62,43 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
             return;
         }
         this.idioma = idioma == null || idioma.length() == 0 ? "es" : idioma;
+        intentosInit = 0;
+        crearMotor();
+    }
+
+    private void crearMotor() {
+        intentosInit++;
+        Log.i(TAG, "PUERTOBRAVO_TTS_INIT intento=" + intentosInit + " idioma=" + idioma);
         try {
+            // Sin paquete de motor: Android usa el motor TTS por defecto.
             tts = new TextToSpeech(activity.getApplicationContext(), this);
         } catch (Throwable error) {
-            error("init", error);
+            Log.e(TAG, "PUERTOBRAVO_TTS_ERROR etapa=crear_motor", error);
+            reintentarInit("crear_motor");
         }
+    }
+
+    private void reintentarInit(String motivo) {
+        if (cerrado) {
+            return;
+        }
+        TextToSpeech viejo = tts;
+        tts = null;
+        listo = false;
+        if (viejo != null) {
+            try { viejo.shutdown(); } catch (Throwable ignorado) { }
+        }
+        if (intentosInit >= MAX_INTENTOS_INIT) {
+            Log.e(TAG, "PUERTOBRAVO_TTS_ERROR etapa=init motivo=" + motivo
+                    + " intentos=" + intentosInit);
+            receptor.onInit(TextToSpeech.ERROR);
+            return;
+        }
+        Log.w(TAG, "PUERTOBRAVO_TTS_REINTENTO motivo=" + motivo
+                + " intento=" + (intentosInit + 1));
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() { if (!cerrado) { crearMotor(); } }
+        }, 1000);
     }
 
     @Override
@@ -74,7 +110,8 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
             return;
         }
         if (estado != TextToSpeech.SUCCESS) {
-            receptor.onInit(estado);
+            Log.e(TAG, "PUERTOBRAVO_TTS_ERROR etapa=init estado=" + estado);
+            reintentarInit("estado_" + estado);
             return;
         }
         try {
@@ -115,9 +152,22 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
                     progreso("stop", identificador, interrumpida ? 1 : 0);
                 }
             });
+            Log.i(TAG, "PUERTOBRAVO_TTS_LISTO motor=" + motor.getDefaultEngine());
             Locale locale = "auto".equals(idioma)
                     ? Locale.getDefault() : Locale.forLanguageTag(idioma.replace('_', '-'));
             int resultadoIdioma = motor.setLanguage(locale);
+            if (resultadoIdioma == TextToSpeech.LANG_MISSING_DATA
+                    || resultadoIdioma == TextToSpeech.LANG_NOT_SUPPORTED) {
+                // Español genérico y, si tampoco, el idioma del teléfono:
+                // hablar en otro idioma es mejor que no hablar.
+                resultadoIdioma = motor.setLanguage(new Locale("es"));
+                if (resultadoIdioma == TextToSpeech.LANG_MISSING_DATA
+                        || resultadoIdioma == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    resultadoIdioma = motor.setLanguage(Locale.getDefault());
+                }
+            }
+            Log.i(TAG, "PUERTOBRAVO_TTS_IDIOMA pedido=" + idioma
+                    + " resultado=" + resultadoIdioma);
             receptor.onIdioma(idioma, resultadoIdioma);
             listo = true;
             receptor.onInit(estado);
@@ -136,9 +186,9 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
             receptor.onError("hablar", "no_inicializado");
             return;
         }
-        if (!pedirFoco()) {
-            return;
-        }
+        // El foco de audio se pide pero nunca bloquea: si otro proceso lo
+        // tiene (TalkBack, música), se habla igual.
+        pedirFoco();
         try {
             Bundle parametros = new Bundle();
             parametros.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
@@ -240,7 +290,6 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
             return true;
         }
         if (audioManager == null) {
-            receptor.onFoco(AudioManager.AUDIOFOCUS_LOSS);
             return false;
         }
         try {
@@ -251,10 +300,10 @@ public final class PuertoBravoTTS implements TextToSpeech.OnInitListener,
                 return true;
             }
         } catch (Throwable error) {
-            error("foco", error);
+            Log.w(TAG, "PUERTOBRAVO_TTS_FOCO no concedido; se habla igual", error);
             return false;
         }
-        receptor.onFoco(AudioManager.AUDIOFOCUS_LOSS);
+        Log.w(TAG, "PUERTOBRAVO_TTS_FOCO no concedido; se habla igual");
         return false;
     }
 

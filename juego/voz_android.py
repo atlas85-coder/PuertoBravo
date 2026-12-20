@@ -129,7 +129,17 @@ class SalidaTTSAndroid:
 
     def speak(self, texto, interrupt=False):
         """Admite una frase; devuelve False si la salida no puede aceptarla."""
-        if not texto or self._estado in ("error", "cerrado") or not self._activa():
+        if not texto or self._estado in ("error", "cerrado"):
+            return False
+        if self._estado == "iniciando":
+            # Antes de listo no se descarta: se guarda sólo la última frase
+            # (la opción actual del menú) y se dice al quedar listo.
+            self._contador += 1
+            self._pendientes.clear()
+            self._pendientes.append(
+                _Frase(f"pb-{self._contador}", str(texto), bool(interrupt)))
+            return True
+        if not self._activa():
             return False
         if interrupt:
             self._actual = None                 # invalida el ID antes de QUEUE_FLUSH
@@ -233,6 +243,12 @@ class SalidaTTSAndroid:
                              idioma=evento[1], resultado=evento[2])
             return
         if tipo == "error" and len(evento) == 3:
+            if evento[1] in ("hablar", "stop", "foco"):
+                # Un fallo al hablar una frase no mata la salida para siempre.
+                _diagnostico("ERROR_NO_FATAL", etapa=evento[1], detalle=evento[2])
+                if self._actual is not None:
+                    self._terminar()
+                return
             self._fallar(evento[1], evento[2])
             return
         if tipo == "progreso" and len(evento) == 4:
@@ -241,10 +257,8 @@ class SalidaTTSAndroid:
         if tipo == "foco" and len(evento) == 2:
             cambio = evento[1]
             self._foco_audio = cambio > 0
-            if cambio > 0:
-                _diagnostico("FOCO_AUDIO", cambio=cambio)
-            else:
-                self._detener("foco_audio")
+            # Perder el foco de audio ya no calla la voz: Java habla igual.
+            _diagnostico("FOCO_AUDIO", cambio=cambio)
             return
         if tipo == "ciclo" and len(evento) == 2:
             self.ciclo(evento[1])
