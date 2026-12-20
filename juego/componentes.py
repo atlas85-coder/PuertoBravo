@@ -24,11 +24,10 @@ import json
 import os
 import shutil
 import sys
-import shutil
 import urllib.parse
 import zipfile
 
-from . import VERSION, actualizador as A, registro, rutas
+from . import VERSION, actualizador as A, gestor_mods, plataforma, registro, rutas
 from .i18n import es, tr
 
 ARCHIVO = "componentes.json"
@@ -193,8 +192,7 @@ def _archivos_presentes(archivos):
 
 
 def _desactivado(destino):
-    from .gestor_mods import DESACTIVADO
-    return destino + DESACTIVADO
+    return destino + gestor_mods.DESACTIVADO
 
 
 def instalados(solo_propios=False, comprobar=True):
@@ -567,7 +565,6 @@ def desinstalar(cid):
             except OSError:
                 pass
     _apuntar(cid, None)
-    from . import plataforma
     if plataforma.en_android():
         serie = os.path.join(rutas.base(), "data")
         try:

@@ -3,7 +3,7 @@ from .i18n import tr
 import unicodedata
 
 import pygame
-from . import registro, cuadro_windows
+from . import plataforma, registro, cuadro_windows
 
 
 def _dice_menu(app, texto, entero=None):
@@ -29,6 +29,8 @@ class Opcion:
         self.accion = accion
         self.ajuste = ajuste      # función(delta) para opciones que se cambian con izquierda/derecha
         self.ayuda = ayuda
+        self.tipo = tipo
+        self._dialogo_android = None
         self.varios = varios      # función(n): Mayúsculas Intro pregunta cuántos y hace eso n veces de una vez (foro 1057)
 
     @property
@@ -413,7 +415,7 @@ def pedir_numero(app, titulo, hecho, tope=10 ** 7):
             app.decir(tr("Esa cantidad no vale."), True)
             return
         hecho(n)
-    app.abrir(EntradaTexto(app, titulo, f, maximo=9))
+    app.abrir(EntradaTexto(app, titulo, f, maximo=9, tipo="numero"))
 
 
 class EntradaTexto:
@@ -434,7 +436,7 @@ class EntradaTexto:
     GRUPOS = (("minúsculas", "abcdefghijklmnñopqrstuvwxyzáéíóúü"), ("mayúsculas", tr("ABCDEFGHIJKLMNÑOPQRSTUVWXYZÁÉÍÓÚÜ")), ("números", "0123456789"),
               ("signos", ".,?!¿¡/-:;@_'\"()+="))
 
-    def __init__(self, app, titulo, al_aceptar, inicial="", secreto=False, maximo=120, ayuda=None, propuestas=None):
+    def __init__(self, app, titulo, al_aceptar, inicial="", secreto=False, maximo=120, ayuda=None, propuestas=None, tipo="texto"):
         self.app = app
         self.titulo = titulo
         self.al_aceptar = al_aceptar
@@ -442,6 +444,8 @@ class EntradaTexto:
         self.secreto = secreto
         self.maximo = maximo
         self.ayuda = ayuda
+        self.tipo = tipo
+        self._dialogo_android = None
         self.aceptado = False
         self._propuestas = propuestas
         self.i_prop = -1
@@ -487,6 +491,19 @@ class EntradaTexto:
             como = tr("Escribe y pulsa Intro. Escape cancela.") + (tr(' Tabulador pasa por {hay} propuestas ya escritas.').format(hay=(hay)) if hay else "")
             if self._modo_windows() != "no":
                 como += " " + tr("F2 abre el cuadro de texto de Windows.")
+        if plataforma.en_android() and md is None:
+            from .teclado_android import DialogoTextoAndroid
+            self._dialogo_android = DialogoTextoAndroid()
+            if self._dialogo_android.abrir(self.titulo, self.texto, self.secreto, self.maximo, self.tipo):
+                _dice_menu(self.app, f"{self.titulo}. " + tr("Escribe en el cuadro del teléfono y pulsa Aceptar. Atrás cancela."))
+                return
+            self._dialogo_android = None
+            try:
+                pygame.key.start_text_input()      # respaldo SDL_StartTextInput
+            except Exception:
+                pass
+            _dice_menu(self.app, tr("No se pudo abrir el cuadro del teléfono; escribe con el teclado en pantalla. ") + f"{self.titulo}. {self._leer()}")
+            return
         _dice_menu(self.app, f"{self.titulo}. {como} {self._leer()}")
         if self._modo_windows() == "siempre" and md is None:
             self._cuadro_windows()
@@ -512,6 +529,8 @@ class EntradaTexto:
         self.app.cerrar(self)
 
     def tecla(self, ev):
+        if self._dialogo_android is not None:
+            return                          # el diálogo nativo tiene el foco; gestos y teclas se ignoran
         with registro.privado():               # lo que se escribe y lo que se lee al escribir no se registra
             self._tecla(ev)
 
@@ -649,7 +668,22 @@ class EntradaTexto:
                 '"': "comillas", "(": tr("abre paréntesis"), ")": tr("cierra paréntesis"), "+": "más", "=": "igual"}.get(c, tr('{c} mayúscula').format(c=(c)) if c.isupper() else c)
 
     def actualizar(self, dt):
-        pass
+        if self._dialogo_android is None:
+            return
+        resultado = self._dialogo_android.recoger()
+        if resultado is None:
+            return
+        self._dialogo_android = None
+        aceptado, texto = resultado
+        with registro.privado():
+            if aceptado:
+                self.texto = "".join(c for c in texto if c.isprintable())[:self.maximo]
+                self.aceptado = True
+                self.app.son("menu_ok")
+            else:
+                self.app.son("menu_atras")
+                _dice_menu(self.app, tr("Cancelado."))
+            self.app.cerrar(self)
 
     def cerrado(self):
         if self.aceptado and self.al_aceptar:

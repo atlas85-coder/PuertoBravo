@@ -15,6 +15,8 @@ import os
 import shutil
 import sys
 
+from . import plataforma
+
 
 def base():
     if getattr(sys, "frozen", False):
@@ -131,7 +133,6 @@ def preparar_datos_android(serie, persistente):
 
 
 def _data_inicial():
-    from . import plataforma
     serie = os.path.join(base(), "data")
     if not plataforma.en_android():
         return serie

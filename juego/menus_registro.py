@@ -29,7 +29,7 @@ def opciones(app):
             try:
                 os.startfile(ruta())
                 app.decir(tr("Carpeta abierta en el Explorador de Windows."), True)
-            except OSError:
+            except (OSError, AttributeError):
                 app.son("error")
                 app.decir(tr("No se pudo abrir la carpeta."), True)
         return f

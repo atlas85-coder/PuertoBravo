@@ -79,7 +79,7 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
                 raise ValueError("Contenido fuera del perfil ligero en private.tar: " + nombre)
         rutas.append(nombre)
     for requerido in ("main.py", "puertobravo_main.py", "juego/app.py", "juego/gestos_pygame.py",
-                      "juego/voz_android.py", "juego/voz_android_jni.py"):
+                      "juego/voz_android.py", "juego/voz_android_jni.py", "juego/teclado_android.py"):
         if requerido not in rutas and requerido + "c" not in rutas:
             raise ValueError("Falta código en private.tar: " + requerido)
     # Sin TTS_SERVICE en <queries>, Android 11+ oculta el motor de voz.
@@ -92,6 +92,7 @@ def inspeccionar(apk: Path, perfil: str = "completo") -> dict:
         raise ValueError("Falta classes.dex en la APK")
     for descriptor, nombre in (
         (b"org/puertobravo/ley/PuertoBravoTTS", "PuertoBravoTTS"),
+        (b"org/puertobravo/ley/PuertoBravoTeclado", "PuertoBravoTeclado"),
         (b"org/jnius/NativeInvocationHandler", "NativeInvocationHandler"),
     ):
         if descriptor not in dex:

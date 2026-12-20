@@ -11,7 +11,7 @@ juego más nuevo no se ofrece, se dice que no es compatible (componentes.estado(
 """
 from .i18n import es, tr
 
-from . import componentes as C, registro
+from . import componentes as C, plataforma, registro
 from .menus import Menu, Opcion
 from .menus_actualizar import TEXTO_FUENTE, Tarea, _abrir, texto_progreso
 
@@ -354,7 +354,6 @@ def instalar(app, cuales, publicados=None):
         if publicados is not None:
             texto += " " + tr("Ya tienes todos los componentes al día.")
         app.decir(texto, True)
-    from . import plataforma
     if plataforma.en_android():
         app.decir(tr("Descarga de {tamano}. Si estás con datos móviles, puede gastar tu tarifa; con Wi-Fi no.").format(
             tamano=tamano_txt(sum(c.tamano for c in cuales))))

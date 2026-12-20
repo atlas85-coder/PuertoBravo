@@ -233,8 +233,8 @@ def _cargar_receta(monkeypatch):
 def test_empaquetado_prepara_tts_y_una_version_nueva_sin_compilar():
     assert "pb_tts" in compilar_apk.REQUISITOS.split(",")
     ligera = compilar_apk.PERFILES["ligero"]
-    assert ligera["version"].endswith("lite.5")
-    assert ligera["numeric_version"] == "1002406"
+    assert ligera["version"].endswith("lite.6")
+    assert ligera["numeric_version"] == "1002407"
     assert "accessible-output2/SAPI" not in preparar_android.DEPENDENCIAS_PENDIENTES
 
 

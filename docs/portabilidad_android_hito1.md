@@ -487,3 +487,31 @@ versión nueva se lanza con un entero mayor. La clave pública de esa semilla de
 `CLAVES_PUBLICAS` (`juego/actualizador.py`); sin secreto el workflow falla y no publica nada.
 El actualizador de escritorio (ZIP/.exe) queda desactivado en Android. Pruebas host:
 `pruebas/test_android_componentes.py`.
+
+## 13. Teclado nativo accesible (host, sin validar en teléfono)
+
+En Android, `EntradaTexto` abre un diálogo nativo `AlertDialog` con `EditText`
+(`android/recipes/pb_teclado/PuertoBravoTeclado.java`, mismo patrón que `pb_tts`): foco y teclado del
+usuario al abrir, título como `contentDescription`, etiqueta con `labelFor`, texto inicial y cursor
+al final, tipo texto/contraseña/número, longitud máxima, Aceptar/Cancelar y Atrás cancela. El
+resultado vuelve por cola a Python (`juego/teclado_android.py`) sin bloquear el bucle; gestos y
+teclas del juego se ignoran mientras está abierto. Si no se puede abrir, respaldo
+`SDL_StartTextInput` anunciado en voz alta. Logcat `PUERTOBRAVO_TECLADO`, nunca el texto tecleado.
+APK ligera `0.1.0-android.2-lite.6`, `numeric_version=1002407`. Revisados los usos Windows
+(`ctypes.windll`, `os.startfile`, DPAPI, cuadro de Windows, portapapeles): fuera de Windows no
+fallan, desactivan la función o avisan en voz alta; el actualizador de escritorio no corre en
+Android. Pruebas host: `pruebas/test_android_teclado.py`.
+
+## 14. Pruebas físicas pendientes (teléfono, con TalkBack)
+
+1. Abrir el juego: oír el menú. Logcat `PUERTOBRAVO_DATOS ruta=...` y `PUERTOBRAVO_TTS_LISTO`.
+2. Guardar partida y opciones, actualizar la APK, reabrir: siguen ahí. `PUERTOBRAVO_DATOS`.
+3. Opciones > Actualizaciones > Componentes: oír tamaño e instalados; descargar un pack con
+   Wi-Fi, oír progreso y el aviso de datos móviles; borrarlo y oír que vuelve lo de serie.
+   Logcat `PUERTOBRAVO_COMPONENTES`.
+4. Pedir un nombre (nueva partida o chat): se abre el cuadro del teléfono, TalkBack anuncia el
+   título, se escribe con acentos y dictado, Aceptar lo da por escrito. `PUERTOBRAVO_TECLADO abierto`
+   y `aceptado`.
+5. Repetir y pulsar Atrás: cancela y se oye «Cancelado». `PUERTOBRAVO_TECLADO cancelado`.
+6. Contraseña de servidor: el campo oculta lo escrito. `PUERTOBRAVO_TECLADO abierto tipo=contrasena`.
+7. Sin un pack instalado: el juego suena con los sonidos por defecto y la música se oye generada.

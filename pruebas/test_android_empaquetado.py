@@ -139,7 +139,7 @@ def _apk_falsa(
     if adaptador_touch:
         codigo.append("juego/gestos_pygame.py")
     if tts:
-        codigo.extend(("juego/voz_android.py", "juego/voz_android_jni.py"))
+        codigo.extend(("juego/voz_android.py", "juego/voz_android_jni.py", "juego/teclado_android.py"))
     with tarfile.open(fileobj=memoria, mode="w:gz") as tar:
         for nombre in (*codigo, privado, *adicionales):
             datos = nombre.encode("utf-8")
@@ -154,7 +154,7 @@ def _apk_falsa(
         apk.writestr("lib/arm64-v8a/libmain.so", b"main")
         dex = b"dex-sintetico\n"
         if tts and puente_java:
-            dex += b"Lorg/puertobravo/ley/PuertoBravoTTS;"
+            dex += b"Lorg/puertobravo/ley/PuertoBravoTTS;Lorg/puertobravo/ley/PuertoBravoTeclado;"
         if proxy_jni:
             dex += b"Lorg/jnius/NativeInvocationHandler;"
         apk.writestr("AndroidManifest.xml",
@@ -168,7 +168,7 @@ def test_inspector_acepta_estructura_sin_datos_privados(tmp_path):
     informe = inspeccionar(apk)
     assert informe["arquitectura"] == "arm64-v8a"
     assert informe["datos_privados_detectados"] == []
-    assert informe["entradas_private_tar"] == 7
+    assert informe["entradas_private_tar"] == 8
 
 
 def test_inspector_rechaza_una_apk_sin_el_adaptador_touch(tmp_path):

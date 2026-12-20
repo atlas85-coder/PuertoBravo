@@ -29,7 +29,7 @@ BUILD_TOOLS_VERSION = "35.0.0"
 JAVA_VERSION = "17"
 ARCH = "arm64-v8a"
 BOOTSTRAP = "sdl2"
-REQUISITOS = "python3,sdl2,pygame_ce,numpy,pb_flac,pb_tts"
+REQUISITOS = "python3,sdl2,pygame_ce,numpy,pb_flac,pb_tts,pb_teclado"
 PERFILES = {
     "completo": {
         "nombre": NOMBRE,
@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.5",
-        "numeric_version": "1002406",
+        "version": "0.1.0-android.2-lite.6",
+        "numeric_version": "1002407",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },

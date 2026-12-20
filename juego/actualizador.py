@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from . import VERSION, ed25519, rutas
+from . import VERSION, ed25519, plataforma, rutas
 from . import registro
 
 NOMBRE_APP = "PuertoBravo"
@@ -578,7 +578,6 @@ def extraer(ruta_zip, carpeta):
 def puede_instalar():
     """Solo el juego compilado de escritorio se sustituye a sí mismo. En Android la
     actualización es una APK nueva: nunca el ZIP ni el instalador de Windows."""
-    from . import plataforma
     return bool(getattr(sys, "frozen", False)) and not plataforma.en_android()
 
 
