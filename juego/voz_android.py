@@ -7,6 +7,7 @@ se envía una utterance cada vez; las demás esperan a ``onDone``/``onError``.
 from collections import deque
 from dataclasses import dataclass
 import sys
+import time
 
 from . import i18n, registro, voz_android_jni
 
@@ -50,6 +51,8 @@ class SalidaTTSAndroid:
         self._foco_audio = True
         self._permitir_fondo = False
         self._aviso_cola = False
+        self._creada_en = time.monotonic()
+        self.al_fallar = None        # función(etapa): diagnóstico audible en app
         self._eventos_tardios = 0
 
     @property
@@ -94,6 +97,11 @@ class SalidaTTSAndroid:
         self._actual = None
         registro.error("voz_android", "Falló la salida TextToSpeech: " + etapa, etapa=etapa, detalle=detalle)
         _diagnostico("ERROR", etapa=etapa, detalle=detalle)
+        if self.al_fallar is not None:
+            try:
+                self.al_fallar(etapa)
+            except Exception:
+                pass
 
     def _llamar(self, metodo, *args):
         try:
@@ -201,9 +209,19 @@ class SalidaTTSAndroid:
         else:
             raise ValueError("Ciclo TextToSpeech desconocido")
 
+    @property
+    def estado(self):
+        return self._estado
+
     def paso(self):
         """Procesa en el hilo del juego los callbacks recibidos de Android."""
         if self._estado == "cerrado":
+            return
+        if (self._estado == "iniciando"
+                and time.monotonic() - self._creada_en > 10.0):
+            # Ni listo ni error en 10 s: el init nunca volvió. Fallar con
+            # diagnóstico audible en vez de silencio eterno.
+            self._fallar("init_timeout", "sin_respuesta_10s")
             return
         try:
             eventos = self.motor.recoger_eventos()

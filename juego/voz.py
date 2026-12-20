@@ -1,5 +1,6 @@
 """Salida de voz y braille mediante el lector de pantalla (NVDA, JAWS...) o SAPI."""
 from .i18n import tr
+import sys
 import re
 import time
 from collections import deque
@@ -191,6 +192,7 @@ class Voz:
                 self.ajustar_sapi(*self._ajustes)
             except Exception:
                 registro.excepcion("voz", "No se pudo abrir TextToSpeech de Android")
+                print("PUERTOBRAVO_TTS_SIN_SALIDA", file=sys.stderr, flush=True)
                 self.salida = None
                 self.sapi = True       # no intentar canales SAPI ni accessible_output2
             return

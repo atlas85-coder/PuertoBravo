@@ -481,6 +481,33 @@ class App:
             traductor = self.gestos = TraductorGestos(self)
         return traductor.atender(gesto)
 
+    def _diagnostico_voz_android(self, dt):
+        """Si Android no habla en ~8 s: tres errores seguidos, vibración y texto.
+
+        Así Saul distingue sin logcat: silencio total = ni diagnóstico;
+        tres sonidos de error = el TTS falló al arrancar.
+        """
+        if not en_android() or getattr(self, "_voz_diag_hecho", False):
+            return
+        self._voz_diag_t = getattr(self, "_voz_diag_t", 0.0) + dt
+        salida = getattr(self.voz, "salida", None)
+        if salida is not None and getattr(salida, "lista", False):
+            self._voz_diag_hecho = True
+            return
+        estado = getattr(salida, "estado", None) if salida is not None else "sin_salida"
+        if estado != "error" and self._voz_diag_t < 8.0:
+            return
+        self._voz_diag_hecho = True
+        print(f"PUERTOBRAVO_TTS_DIAGNOSTICO estado={estado}", flush=True)
+        for _ in range(3):
+            self.son("error")
+        try:
+            from .voz_android_jni import vibrar_diagnostico
+            vibrar_diagnostico()
+        except Exception:
+            pass
+        self.subtitulo = (None, tr("La voz de Android no arrancó. Revisa el registro."))
+
     def paso(self, dt):
         if registro.activo():
             if dt > 0.25:
@@ -493,6 +520,7 @@ class App:
                 registro.estado()
         self._recarga_pendiente(dt)                              # el pack de sonidos en el que te has parado (1.8.4)
         self.voz.paso()                                          # callbacks TTS y canales de voz de escritorio
+        self._diagnostico_voz_android(dt)
         for tarea in list(getattr(self, "tareas_fondo", ())):    # descargas que siguen mientras juegas
             if tarea.paso_fondo():
                 self.tareas_fondo.remove(tarea)
