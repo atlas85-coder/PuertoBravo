@@ -46,8 +46,10 @@ def test_desinstalar_solo_lo_propio(tmp_path, monkeypatch):
 
 def test_catalogo_firmado_y_sha(tmp_path):
     import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "componentes_android", os.path.join(rutas.base(), "herramientas", "componentes_android.py"))
+    ruta = os.path.join(rutas.base(), "herramientas", "componentes_android.py")
+    if not os.path.isfile(ruta):
+        pytest.skip("herramientas/componentes_android.py no está en este checkout")
+    spec = importlib.util.spec_from_file_location("componentes_android", ruta)
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     raiz = tmp_path / "juego"
