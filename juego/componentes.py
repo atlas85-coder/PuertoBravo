@@ -23,6 +23,8 @@ Cómo funciona:
 import json
 import os
 import shutil
+import sys
+import shutil
 import urllib.parse
 import zipfile
 
@@ -35,6 +37,22 @@ CARPETA_WEB = "componentes"                       # en el servidor, junto a vers
 URL_SERVIDOR = A.URL_SERVIDOR.rsplit("/", 1)[0] + f"/{CARPETA_WEB}/{ARCHIVO}"
 TAG_GITHUB = "componentes"
 URL_GITHUB = f"https://github.com/{A.REPOSITORIO_GITHUB}/releases/download/{TAG_GITHUB}/{ARCHIVO}"
+
+
+def url_github(repositorio_configurado=""):
+    return f"https://github.com/{A.repositorio(repositorio_configurado)}/releases/download/{TAG_GITHUB}/{ARCHIVO}"
+
+
+def _diag(detalle):
+    print(f"PUERTOBRAVO_COMPONENTES {detalle}", file=sys.stderr, flush=True)
+
+
+def _destino(partes):
+    """Ruta real de un archivo del componente: data/... cae en la data persistente
+    de Android. No se resuelve el enlace final: sustituirlo no debe tocar la serie."""
+    if partes and partes[0] == "data":
+        return os.path.join(rutas.DATA, *partes[1:])
+    return os.path.join(rutas.base(), *partes)
 MAX_COMPONENTE = 2 * 1024 ** 3
 MAX_MIEMBROS = 100000
 
@@ -93,6 +111,7 @@ class Componente:
         self.sha256 = str(d["sha256"]).lower()
         self.tamano = int(d["size"])
         self.requiere = str(d.get("requiere_juego") or "0")
+        self.dependencias = [str(x) for x in (d.get("dependencias") or [])]
         self.borra = [str(x) for x in (d.get("borra") or [])]       # lo que una versión anterior traía y esta ya no
         self.novedades = []                                          # [(versión, juego, texto)], de la más nueva a la más antigua
         for n in (d.get("novedades") or [])[:MAX_NOVEDADES]:
@@ -167,7 +186,7 @@ def _archivos_presentes(archivos):
         partes = rel.split("/")
         if not rel.startswith("data/") or ":" in rel or ".." in partes:      # con esto basta: no hace falta realpath, que es lento con miles
             return False
-        destino = os.path.join(raiz, *partes)
+        destino = _destino(partes)
         if not os.path.isfile(destino) and not os.path.isfile(_desactivado(destino)):
             return False
     return True
@@ -342,11 +361,11 @@ def _apuntar(cid, version, archivos=None):
     os.replace(tmp, rutas.data(ARCHIVO))
 
 
-def fuentes(fuente, url_personalizada=""):
+def fuentes(fuente, url_personalizada="", repositorio_configurado=""):
     if fuente == "github":
-        return [("github", URL_GITHUB)]
+        return [("github", url_github(repositorio_configurado))]
     if fuente == "ambas":
-        return [("servidor", URL_SERVIDOR), ("github", URL_GITHUB)]
+        return [("servidor", URL_SERVIDOR), ("github", url_github(repositorio_configurado))]
     if fuente == "personalizada":
         url = str(url_personalizada or "").strip()
         if not url:
@@ -356,11 +375,11 @@ def fuentes(fuente, url_personalizada=""):
     return [("servidor", URL_SERVIDOR)]
 
 
-def consultar(fuente="servidor", url_personalizada="", abrir=None, claves=None):
+def consultar(fuente="servidor", url_personalizada="", abrir=None, claves=None, repositorio_configurado=""):
     """Los componentes publicados: {id: Componente}, el de versión más alta de cada uno entre las fuentes."""
     abrir = abrir or A.abrir_red
     todos, errores = {}, []
-    for nombre, url in fuentes(fuente if fuente in A.FUENTES else "servidor", url_personalizada):
+    for nombre, url in fuentes(fuente if fuente in A.FUENTES else "servidor", url_personalizada, repositorio_configurado):
         try:
             m = A._leer_manifiesto(url, A.NOMBRE_FUENTE[nombre], abrir)
             A.verificar_firma(m, claves)
@@ -454,20 +473,27 @@ def _poner_todo_o_nada(nuevos):
 
 def instalar(c, progreso=None, cancelado=None, abrir=None):
     """Descarga, comprueba e instala un componente. Devuelve la frase para decir."""
+    faltan = [d for d in c.dependencias if not instalados().get(d)]
+    if faltan:
+        raise A.ErrorActualizacion(tr("Antes hay que instalar: {nombres}.").format(nombres=", ".join(faltan)))
+    libre = shutil.disk_usage(rutas.DATA).free
+    _diag(f"instalar id={c.id} version={c.version} tamano={c.tamano} libre={libre}")
+    if c.tamano * 2 > libre:
+        raise A.ErrorActualizacion(tr("No hay espacio libre suficiente para descargar e instalar este componente."))
     reparar = instalados(comprobar=False).get(c.id) == c.version
     class _Info:
         archivo, sha256, tamano, urls = c.archivo, c.sha256, c.tamano, c.urls
     carpeta = os.path.join(A.carpeta_trabajo(), "componentes")
     ruta = A.descargar(_Info, carpeta, progreso=progreso, cancelado=cancelado, abrir=abrir)
-    raiz = os.path.realpath(rutas.base())
+    raiz = os.path.abspath(os.path.dirname(rutas.DATA))
     nuevos = []                                                  # [(archivo .nuevo, destino)]
     try:
         with zipfile.ZipFile(ruta) as z:
             miembros = _comprobar_zip(z, c.tipo)
             for m in miembros:
                 partes = [p for p in m.filename.replace("\\", "/").split("/") if p]
-                destino = os.path.realpath(os.path.join(raiz, *partes))
-                if not destino.startswith(raiz + os.sep):
+                destino = os.path.abspath(_destino(partes))
+                if not destino.startswith(os.path.abspath(rutas.DATA) + os.sep):
                     raise A.ErrorFirma(tr("El componente contiene rutas no permitidas. No se instala."))
                 if m.is_dir():
                     os.makedirs(destino, exist_ok=True)
@@ -500,16 +526,53 @@ def instalar(c, progreso=None, cancelado=None, abrir=None):
         b = b.replace("\\", "/")
         if ".." in b or not any(b.startswith(p) for p in TIPOS[c.tipo]):
             continue
-        r = os.path.realpath(os.path.join(raiz, *b.split("/")))
-        if r.startswith(raiz + os.sep) and os.path.isfile(r):
+        r = os.path.abspath(_destino(b.split("/")))
+        if r.startswith(os.path.abspath(rutas.DATA) + os.sep) and os.path.isfile(r) and not os.path.islink(r):
             try:
                 os.remove(r)
             except OSError:
                 pass
     _apuntar(c.id, c.version, [m.filename.replace("\\", "/") for m in miembros if not m.is_dir()])
+    _diag(f"instalado id={c.id} version={c.version}")
     return tr("{nombre} instalado, versión {version}.").format(nombre=c.nombre, version=c.version)
 
 
 def reinicio_necesario(c):
     """Un idioma o unas voces del idioma en uso se notan al reiniciar; lo demás, al momento o al volver a abrirlo."""
     return c.tipo in ("idioma", "voces")
+
+
+def desinstalar(cid):
+    """Borra un componente instalado por el jugador y restaura lo de serie enlazado.
+    Lo de serie no se borra: sin recibo propio no hay nada que quitar."""
+    propios = instalados(solo_propios=True, comprobar=False)
+    if cid not in propios:
+        raise A.ErrorActualizacion(tr("Ese componente no está instalado aparte: viene con el juego o no lo tienes."))
+    try:
+        with open(rutas.data(ARCHIVO), encoding="utf-8") as f:
+            archivos = (json.load(f).get("archivos") or {}).get(cid) or []
+    except (OSError, ValueError, AttributeError):
+        archivos = []
+    borrados = 0
+    for rel in archivos:
+        rel = str(rel).replace("\\", "/")
+        partes = rel.split("/")
+        if not rel.startswith("data/") or ".." in partes or any(x in partes for x in A.INTOCABLES):
+            continue
+        destino = _destino(partes)
+        if os.path.isfile(destino) and not os.path.islink(destino):
+            try:
+                os.remove(destino)
+                borrados += 1
+            except OSError:
+                pass
+    _apuntar(cid, None)
+    from . import plataforma
+    if plataforma.en_android():
+        serie = os.path.join(rutas.base(), "data")
+        try:
+            rutas.preparar_datos_android(serie, rutas.DATA)   # vuelve el enlace a lo de serie
+        except OSError:
+            pass
+    _diag(f"desinstalado id={cid} archivos={borrados}")
+    return tr("Componente borrado. Si venía algo de serie debajo, vuelve a usarse.")

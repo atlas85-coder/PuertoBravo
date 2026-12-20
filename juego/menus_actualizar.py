@@ -130,7 +130,7 @@ def buscar(app, al_no_haber=None):
     cfg = app.cfg
 
     def trabajo(tarea):
-        return A.comprobar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None))
+        return A.comprobar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None), repositorio_configurado=cfg.get("act_repositorio", ""))
 
     def fin(info, error):
         registro.info("actualizar", "Búsqueda de versión nueva", fuente=cfg["act_fuente"], encontrada=getattr(info, "version", "ninguna"),
@@ -479,6 +479,19 @@ def opciones(app):
         app.abrir(EntradaTexto(app, tr("Dirección personalizada del archivo version punto json"), hecho, inicial=cfg["act_url"], maximo=300,
                                ayuda=tr("La dirección completa, que empiece por https, del archivo version.json. Puedes pegarla con Control V. Sirva de donde sirva, la versión tiene que ir firmada por quien publica el juego.")))
 
+    def repositorio():
+        def hecho(t):
+            t = t.strip()
+            try:
+                cfg["act_repositorio"] = A.repositorio(t) if t else ""
+            except A.ErrorActualizacion as e:
+                app.son("error")
+                app.decir(str(e), True)
+                return
+            app.decir(tr("Repositorio guardado.") if t else tr("Se usa el repositorio de serie."), True)
+        app.abrir(EntradaTexto(app, tr("Repositorio de GitHub, dueño barra nombre"), hecho, inicial=cfg.get("act_repositorio", ""), maximo=100,
+                               ayuda=tr("Por ejemplo, el nombre de la cuenta, barra, PuertoBravo. Vacío para usar el de serie.")))
+
     def instalar_lista():
         _reanudar(app)
 
@@ -521,6 +534,8 @@ def opciones(app):
                ayuda=tr("Con las flechas izquierda y derecha eliges de dónde se buscan y se descargan las versiones: el servidor del juego, GitHub, las dos o una dirección que escribas tú. "
                      "Con las dos, se usa la versión más nueva y, si una falla, la otra. Venga de donde venga, solo se instala una versión firmada por quien publica el juego.")), "act_fuente"),
         Opcion(lambda: tr("Dirección personalizada: ") + (cfg["act_url"] or "ninguna"), direccion, ayuda=tr("Solo se usa si eliges actualizar desde una dirección personalizada. Intro para escribirla.")),
+        Opcion(lambda: tr("Repositorio de GitHub: ") + (cfg.get("act_repositorio") or A.REPOSITORIO_GITHUB), repositorio,
+               ayuda=tr("De qué repositorio de GitHub salen las versiones y los componentes cuando la fuente es GitHub, en la forma dueño barra nombre. Vacío usa el de serie. Solo se instala lo firmado por quien publica el juego.")),
         Opcion(tr("Componentes: idiomas, voces, documentación, sonidos y mods"), lambda: __import__("juego.menus_componentes", fromlist=["x"]).buscar(app),
                ayuda=tr("Lo que se publica aparte del juego, sin esperar a una versión nueva: un idioma, sus voces, la documentación corregida, un pack de sonidos o un mod. "
                      "Se busca en la misma fuente que las versiones, y se instala sin cerrar el juego. Todo va firmado por quien publica el juego.")),
@@ -631,7 +646,7 @@ def comprobar_arranque(app):
     if app.cfg["act_auto"]:
         try:
             app.act_aviso = A.comprobar(app.cfg["act_fuente"], app.cfg["act_url"],
-                                        abrir=_abrir(app), claves=getattr(app, "act_claves", None))
+                                        abrir=_abrir(app), claves=getattr(app, "act_claves", None), repositorio_configurado=app.cfg.get("act_repositorio", ""))
             registro.info("actualizar", "Comprobación al arrancar", fuente=app.cfg["act_fuente"], encontrada=getattr(app.act_aviso, "version", "ninguna"))
         except Exception as e:
             registro.info("actualizar", "Comprobación al arrancar sin resultado", fuente=app.cfg["act_fuente"], motivo=f"{type(e).__name__}: {e}")

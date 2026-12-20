@@ -68,7 +68,7 @@ def buscar(app):
     cfg = app.cfg
 
     def trabajo(tarea):
-        return C.consultar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None))
+        return C.consultar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None), repositorio_configurado=cfg.get("act_repositorio", ""))
 
     def fin(publicados, error):
         registro.info("componentes", "Búsqueda de componentes", fuente=cfg["act_fuente"], hay=len(publicados or {}),
@@ -160,6 +160,8 @@ def lista(app, publicados, antes=None):
         if ocultos:
             lista_.append(Opcion(tr("En las categorías que no te interesan hay {n} más").format(n=ocultos),
                                  ayuda=tr("No se muestran ni te avisan al arrancar. Cámbialo en Categorías que te interesan, aquí debajo.")))
+        lista_.append(Opcion(tr("Componentes instalados: ver y borrar"), lambda: instalados_menu(app, publicados),
+                             ayuda=tr("Los componentes que instalaste aparte, con su versión. Intro sobre uno lo borra y vuelve lo de serie, si había. Lo que viene con el juego no se borra.")))
         lista_.append(Opcion(tr("Novedades de los componentes"), lambda: historial(app, publicados),
                              ayuda=tr("Qué ha traído cada versión de cada componente, lo tengas o no: Intro abre uno y lees sus versiones, de la más nueva a la más antigua.")))
         lista_.append(Opcion(lambda: tr("Categorías que te interesan: ") + categorias_txt(app), lambda: elegir_categorias(app, al_cambiar=lambda: m.refrescar(False)),
@@ -265,7 +267,7 @@ def buscar_novedades(app):
     cfg = app.cfg
 
     def trabajo(tarea):
-        return C.consultar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None))
+        return C.consultar(cfg["act_fuente"], cfg["act_url"], abrir=_abrir(app), claves=getattr(app, "act_claves", None), repositorio_configurado=cfg.get("act_repositorio", ""))
 
     def fin(publicados, error):
         if error is not None:
@@ -352,6 +354,10 @@ def instalar(app, cuales, publicados=None):
         if publicados is not None:
             texto += " " + tr("Ya tienes todos los componentes al día.")
         app.decir(texto, True)
+    from . import plataforma
+    if plataforma.en_android():
+        app.decir(tr("Descarga de {tamano}. Si estás con datos móviles, puede gastar tu tarifa; con Wi-Fi no.").format(
+            tamano=tamano_txt(sum(c.tamano for c in cuales))))
     nombre = cuales[0].nombre if len(cuales) == 1 else tr("{n} componentes").format(n=len(cuales))
     app.abrir(Tarea(app, tr("Instalando {nombre}").format(nombre=nombre), trabajo, fin))
 
@@ -360,7 +366,7 @@ def mirar_al_arrancar(app):
     """En el hilo de la comprobación del arranque: apunta cuántos componentes nuevos hay, para avisar luego."""
     try:
         app.comp_publicados = C.consultar(app.cfg["act_fuente"], app.cfg["act_url"],
-                                         abrir=_abrir(app), claves=getattr(app, "act_claves", None))
+                                         abrir=_abrir(app), claves=getattr(app, "act_claves", None), repositorio_configurado=app.cfg.get("act_repositorio", ""))
         app.comp_aviso = len(pendientes(app, app.comp_publicados, solo_seguros=True))      # solo de las categorías que te interesan
         registro.info("componentes", "Comprobación al arrancar", nuevos=app.comp_aviso)
     except Exception as e:
@@ -387,3 +393,30 @@ def paso(app):
         instalar(app, cuales)
         return
     app.decir(tr("Hay componentes nuevos: {n}. Puede ser un idioma, unas voces o un pack de sonidos. Están en Opciones, Actualizaciones, Componentes.").format(n=n))
+
+
+def instalados_menu(app, publicados=None):
+    """Lo instalado aparte, para borrarlo uno a uno. Sin conexión también sirve."""
+    propios = C.instalados(solo_propios=True, comprobar=False)
+    if not propios:
+        app.decir(tr("No tienes ningún componente instalado aparte."), True)
+        return
+    def borrar(cid):
+        try:
+            app.decir(C.desinstalar(cid), True)
+            app.son("guardado")
+        except C.A.ErrorActualizacion as e:
+            app.son("error")
+            app.decir(str(e), True)
+        app.cerrar(m)
+    ops = []
+    for cid in sorted(propios):
+        c = (publicados or {}).get(cid)
+        nombre = c.nombre if c else cid
+        ops.append(Opcion(tr("{nombre}, versión {v}: borrar").format(nombre=nombre, v=propios[cid]),
+                          lambda cid=cid: borrar(cid),
+                          ayuda=tr("Intro borra este componente del teléfono y libera su espacio. El juego sigue funcionando con lo de serie.")))
+    ops.append(Opcion(tr("Volver"), lambda: app.cerrar(m)))
+    m = Menu(app, tr("Componentes instalados aparte: {n}").format(n=len(propios)), ops,
+             intro=tr("Intro sobre uno lo borra. F1 dice qué hace cada opción"))
+    app.abrir(m)

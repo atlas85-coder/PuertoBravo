@@ -726,6 +726,7 @@ POR_DEFECTO = {
     "act_auto": True,              # buscar una versión nueva al arrancar (solo avisa)
     "act_fuente": "servidor",      # servidor | github | ambas | personalizada
     "act_url": "",                 # dirección de version.json para la fuente personalizada
+    "act_repositorio": "",         # dueño/nombre del repositorio de GitHub; vacío, el de serie
 }
 
 OPCIONES = {

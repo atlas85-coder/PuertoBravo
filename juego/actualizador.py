@@ -46,8 +46,21 @@ from . import registro
 NOMBRE_APP = "PuertoBravo"
 EJECUTABLE = "PuertoBravo.exe"
 URL_SERVIDOR = "https://xebolax.synology.me/PuertoBravo/version.json"
-REPOSITORIO_GITHUB = "hxebolax/PuertoBravo"
+REPOSITORIO_GITHUB = "hxebolax/PuertoBravo"   # el de serie; se cambia en Opciones (act_repositorio) o con PUERTOBRAVO_REPOSITORIO
 URL_GITHUB = f"https://github.com/{REPOSITORIO_GITHUB}/releases/latest/download/version.json"
+
+
+def repositorio(configurado=""):
+    """owner/repo de GitHub para versiones y componentes: configurable, nunca fijo."""
+    r = str(configurado or os.environ.get("PUERTOBRAVO_REPOSITORIO") or REPOSITORIO_GITHUB).strip().strip("/")
+    partes = r.split("/")
+    if len(partes) != 2 or not all(x.replace("-", "").replace("_", "").replace(".", "").isalnum() for x in partes):
+        raise ErrorActualizacion(tr("El repositorio de GitHub no es válido: tiene que ser dueño barra nombre."))
+    return r
+
+
+def url_github(repositorio_configurado=""):
+    return f"https://github.com/{repositorio(repositorio_configurado)}/releases/latest/download/version.json"
 # Claves públicas con las que se aceptan versiones. La privada no está en el juego, ni en el repositorio, ni en el servidor.
 CLAVES_PUBLICAS = ("2793c73fefcdb5518570569e41e9ae291373c41126b30d4b3fb99359b09ca23f",)
 
@@ -322,11 +335,11 @@ def _leer_manifiesto(url, nombre, abrir):
     return m
 
 
-def fuentes_a_consultar(fuente, url_personalizada=""):
+def fuentes_a_consultar(fuente, url_personalizada="", repositorio_configurado=""):
     if fuente == "github":
-        return [("github", URL_GITHUB)]
+        return [("github", url_github(repositorio_configurado))]
     if fuente == "ambas":
-        return [("servidor", URL_SERVIDOR), ("github", URL_GITHUB)]
+        return [("servidor", URL_SERVIDOR), ("github", url_github(repositorio_configurado))]
     if fuente == "personalizada":
         url = str(url_personalizada or "").strip()
         if not url:
@@ -385,11 +398,11 @@ def notas_en_mi_idioma(m):
     return str(m.get("novedades") or "")
 
 
-def comprobar(fuente="servidor", url_personalizada="", abrir=None, claves=None, version_actual=None):
+def comprobar(fuente="servidor", url_personalizada="", abrir=None, claves=None, version_actual=None, repositorio_configurado=""):
     """Consulta la fuente elegida. Devuelve la Info de la versión nueva, o None si ya tienes la última."""
     abrir = abrir or abrir_red
     actual = version_actual or VERSION
-    lista = fuentes_a_consultar(fuente if fuente in FUENTES else "servidor", url_personalizada)
+    lista = fuentes_a_consultar(fuente if fuente in FUENTES else "servidor", url_personalizada, repositorio_configurado)
     ambas = len(lista) > 1
     encontradas, errores = [], []
     for nombre, url in lista:
@@ -563,8 +576,10 @@ def extraer(ruta_zip, carpeta):
 
 # ----------------------------------------------------------------- instalación
 def puede_instalar():
-    """Solo el juego compilado se sustituye a sí mismo. Desde el código fuente se puede comprobar y avisar."""
-    return bool(getattr(sys, "frozen", False))
+    """Solo el juego compilado de escritorio se sustituye a sí mismo. En Android la
+    actualización es una APK nueva: nunca el ZIP ni el instalador de Windows."""
+    from . import plataforma
+    return bool(getattr(sys, "frozen", False)) and not plataforma.en_android()
 
 
 def carpeta_programa():

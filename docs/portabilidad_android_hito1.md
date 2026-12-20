@@ -466,3 +466,24 @@ solo lectura. Al primer arranque se migra lo mutable de la data antigua y lo ins
 `componentes.json`, sin pisar lo ya migrado y comprobando espacio libre. Logcat:
 `PUERTOBRAVO_DATOS ruta=... libre=... migrados=... enlaces=...`. Pruebas host:
 `pruebas/test_android_datos.py`. Escritorio no cambia.
+
+## 12. Contenido opcional por componentes (host, sin validar en teléfono)
+
+Base de la APK ligera: `data/datos` y `data/sonidos/por_defecto` (perfil `ligero` de
+`herramientas/preparar_android.py`; el staging completo medía 861.546.390 bytes). Componentes
+descargables, uno por carpeta: cada pack de `data/sonidos` (menos por_defecto), música de ambiente,
+radio, cada idioma, cada carpeta de voces, cada mod y los manuales (`docs-es`). Se reutiliza el
+mecanismo existente (Opciones > Actualizaciones > Componentes, `juego/componentes.py`): catálogo
+`componentes.json` firmado, SHA-256 y tamaño verificados, descarga reanudable con progreso hablado,
+instalación todo-o-nada en la data persistente. Añadido: repositorio GitHub configurable
+(Opciones > Actualizaciones > Repositorio de GitHub, o `PUERTOBRAVO_REPOSITORIO`), dependencias entre
+componentes, comprobación de espacio libre, aviso de datos móviles/Wi-Fi en Android, borrar un
+componente instalado aparte (vuelve lo de serie enlazado) y logcat `PUERTOBRAVO_COMPONENTES`.
+Sin un componente el juego usa los sonidos por defecto y la música se genera en memoria.
+Publicar: workflow «Publicar componentes» (`.github/workflows/publicar-componentes.yml`,
+`contents: write`) empaqueta con `herramientas/componentes_android.py`, firma el catálogo con el
+secreto `PUERTOBRAVO_FIRMA_SEMILLA` y sube ZIP + catálogo al release fijo `componentes`. Para una
+versión nueva se lanza con un entero mayor. La clave pública de esa semilla debe estar en
+`CLAVES_PUBLICAS` (`juego/actualizador.py`); sin secreto el workflow falla y no publica nada.
+El actualizador de escritorio (ZIP/.exe) queda desactivado en Android. Pruebas host:
+`pruebas/test_android_componentes.py`.
