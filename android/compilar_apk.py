@@ -40,8 +40,8 @@ PERFILES = {
     },
     "ligero": {
         "nombre": "Puerto Bravo LIGERA NO VALIDADO",
-        "version": "0.1.0-android.2-lite.6",
-        "numeric_version": "1002407",
+        "version": "0.1.0-android.2-lite.7",
+        "numeric_version": "1002408",
         "dist_name": "puertobravo-android-ligero",
         "archivo": "PuertoBravo-LIGERA-NO_VALIDADO-arm64.apk",
     },

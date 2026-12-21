@@ -497,7 +497,7 @@ al final, tipo texto/contraseña/número, longitud máxima, Aceptar/Cancelar y A
 resultado vuelve por cola a Python (`juego/teclado_android.py`) sin bloquear el bucle; gestos y
 teclas del juego se ignoran mientras está abierto. Si no se puede abrir, respaldo
 `SDL_StartTextInput` anunciado en voz alta. Logcat `PUERTOBRAVO_TECLADO`, nunca el texto tecleado.
-APK ligera `0.1.0-android.2-lite.6`, `numeric_version=1002407`. Revisados los usos Windows
+APK ligera `0.1.0-android.2-lite.7`, `numeric_version=1002408`. Revisados los usos Windows
 (`ctypes.windll`, `os.startfile`, DPAPI, cuadro de Windows, portapapeles): fuera de Windows no
 fallan, desactivan la función o avisan en voz alta; el actualizador de escritorio no corre en
 Android. Pruebas host: `pruebas/test_android_teclado.py`.

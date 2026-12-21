@@ -29,8 +29,6 @@ class Opcion:
         self.accion = accion
         self.ajuste = ajuste      # función(delta) para opciones que se cambian con izquierda/derecha
         self.ayuda = ayuda
-        self.tipo = tipo
-        self._dialogo_android = None
         self.varios = varios      # función(n): Mayúsculas Intro pregunta cuántos y hace eso n veces de una vez (foro 1057)
 
     @property

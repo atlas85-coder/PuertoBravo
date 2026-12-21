@@ -50,3 +50,8 @@ def test_receta_y_java_accesible():
         assert pieza in java
     receta = open(os.path.join(base, "__init__.py"), encoding="utf-8").read()
     assert 'name = "pb_teclado"' in receta
+
+
+def test_opcion_de_menu_se_crea():
+    from juego.menus import Opcion
+    assert Opcion("Nueva partida").texto == "Nueva partida"
