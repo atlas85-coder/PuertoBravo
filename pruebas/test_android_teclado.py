@@ -52,6 +52,14 @@ def test_receta_y_java_accesible():
     assert 'name = "pb_teclado"' in receta
 
 
-def test_opcion_de_menu_se_crea():
+def test_opcion_de_menu_se_crea(monkeypatch):
+    # juego.menus importa pygame al cargarse, pero crear una Opcion no lo usa:
+    # en el host de la compilación Android no hay pygame y basta un módulo vacío
+    # para que el __init__ se ejecute de verdad (un NameError ahí debe fallar).
+    import importlib.util
+    import sys
+    import types
+    if importlib.util.find_spec("pygame") is None:
+        monkeypatch.setitem(sys.modules, "pygame", types.ModuleType("pygame"))
     from juego.menus import Opcion
     assert Opcion("Nueva partida").texto == "Nueva partida"
