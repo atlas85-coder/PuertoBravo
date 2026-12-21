@@ -1,0 +1,28 @@
+name: Publicar componentes
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión de los componentes (entero, mayor que la anterior)"
+        required: true
+        default: "1"
+permissions:
+  contents: write
+jobs:
+  componentes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Empaquetar y firmar el catálogo
+        env:
+          PUERTOBRAVO_FIRMA_SEMILLA: ${{ secrets.PUERTOBRAVO_FIRMA_SEMILLA }}
+        run: python herramientas/componentes_android.py --salida dist/componentes --version "${{ inputs.version }}"
+      - name: Subir al release fijo «componentes»
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view componentes >/dev/null 2>&1 || gh release create componentes --title "Componentes" --notes "Contenido opcional: packs, música, radio, manuales, idiomas, voces y mods."
+          gh release upload componentes dist/componentes/* --clobber
