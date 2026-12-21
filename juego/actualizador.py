@@ -62,7 +62,8 @@ def repositorio(configurado=""):
 def url_github(repositorio_configurado=""):
     return f"https://github.com/{repositorio(repositorio_configurado)}/releases/latest/download/version.json"
 # Claves públicas con las que se aceptan versiones. La privada no está en el juego, ni en el repositorio, ni en el servidor.
-CLAVES_PUBLICAS = ("2793c73fefcdb5518570569e41e9ae291373c41126b30d4b3fb99359b09ca23f",)
+CLAVES_PUBLICAS = ("2793c73fefcdb5518570569e41e9ae291373c41126b30d4b3fb99359b09ca23f",
+                   "313704cc1ff763def86295cedae3d1af4cd12440a5a8f67bbacc94e573f7578f")
 
 FUENTES = ("servidor", "github", "ambas", "personalizada")
 NOMBRE_FUENTE = {"servidor": tr("el servidor del juego"), "github": "GitHub", "ambas": tr("el servidor del juego y GitHub"), "personalizada": tr("una dirección personalizada")}
